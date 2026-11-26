@@ -70,6 +70,7 @@ class TerminalModule(TerminalBase):
         # "no area 0" while a virtual-link exists (IX2215 10.11.18)
         re.compile(rb"% Backbone area cannot be deleted"),
         re.compile(rb"% Same instance ID is already used."),
+        re.compile(rb"% Multiple VLAN not supported"),
     ]
 
     terminal_config_prompt = re.compile(r"^.+\(config\)#$")
