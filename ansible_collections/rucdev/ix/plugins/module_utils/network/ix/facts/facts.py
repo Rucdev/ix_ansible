@@ -15,6 +15,9 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.hostnam
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.interfaces.interfaces import (
     InterfacesFacts,
 )
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.l2_interfaces.l2_interfaces import (
+    L2InterfacesFacts,
+)
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.l3_interfaces.l3_interfaces import (
     L3InterfacesFacts,
 )
@@ -34,6 +37,7 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.static_
 FACT_RESOURCE_SUBSETS = {
     "hostname": HostnameFacts,
     "interfaces": InterfacesFacts,
+    "l2_interfaces": L2InterfacesFacts,
     "l3_interfaces": L3InterfacesFacts,
     "ospf_interfaces": OspfInterfacesFacts,
     "ospfv2": Ospfv2Facts,

@@ -14,6 +14,7 @@ class FactsArgs:
         "all",
         "hostname",
         "interfaces",
+        "l2_interfaces",
         "l3_interfaces",
         "ospf_interfaces",
         "ospfv2",
