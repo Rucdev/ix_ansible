@@ -1,16 +1,9 @@
 #!/usr/bin/python
-# -*- coding: utf-8 -*-
 # Copyright 2026 Red Hat
 # GNU General Public License v3.0+
 # (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
-"""
-The module file for ix_l2_interfaces
-"""
-
-from __future__ import absolute_import, division, print_function
-
-__metaclass__ = type
+"""The module file for ix_l2_interfaces."""
 
 DOCUMENTATION = """
 module: ix_l2_interfaces
@@ -317,22 +310,22 @@ parsed:
 """
 
 from ansible.module_utils.basic import AnsibleModule
+
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.argspec.l2_interfaces.l2_interfaces import (
-    L2_interfacesArgs,
+    L2InterfacesArgs,
 )
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.config.l2_interfaces.l2_interfaces import (
-    L2_interfaces,
+    L2Interfaces,
 )
 
 
-def main():
-    """
-    Main entry point for module execution
+def main() -> None:
+    """Run the module.
 
     :returns: the result form module invocation
     """
     module = AnsibleModule(
-        argument_spec=L2_interfacesArgs.argument_spec,
+        argument_spec=L2InterfacesArgs.argument_spec,
         mutually_exclusive=[["config", "running_config"]],
         required_if=[
             ["state", "merged", ["config"]],
@@ -344,7 +337,7 @@ def main():
         supports_check_mode=True,
     )
 
-    result = L2_interfaces(module).execute_module()
+    result = L2Interfaces(module).execute_module()
     module.exit_json(**result)
 
 
