@@ -36,9 +36,9 @@ options:
   gather_network_resources:
     description:
       - The resources to collect facts for, or C(all) for every resource.
-      - The resources are C(device), C(hostname), C(interfaces), C(l3_interfaces),
-        C(ospf_interfaces), C(ospfv2), C(ospfv3) and C(static_routes). Any other
-        name fails.
+      - The resources are C(device), C(hostname), C(interfaces), C(l2_interfaces),
+        C(l3_interfaces), C(ospf_interfaces), C(ospfv2), C(ospfv3) and
+        C(static_routes). Any other name fails.
       - A value with an initial C(!) excludes that resource, for example
         C(!interfaces). When every value is an exclusion, the other resources
         are collected.

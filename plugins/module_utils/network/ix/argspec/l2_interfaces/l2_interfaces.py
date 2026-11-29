@@ -1,21 +1,16 @@
-# -*- coding: utf-8 -*-
 # Copyright 2026 Red Hat
 # GNU General Public License v3.0+
 # (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
-from __future__ import absolute_import, division, print_function
+"""The arg spec for the ix_l2_interfaces module."""
 
-__metaclass__ = type
-
-"""
-The arg spec for the ix_l2_interfaces module
-"""
+from typing import ClassVar
 
 
-class L2_interfacesArgs(object):  # pylint: disable=R0903
-    """The arg spec for the ix_l2_interfaces module"""
+class L2InterfacesArgs:
+    """The arg spec for the ix_l2_interfaces module."""
 
-    argument_spec = {
+    argument_spec: ClassVar[dict] = {
         "config": {
             "type": "list",
             "elements": "dict",
@@ -50,4 +45,4 @@ class L2_interfacesArgs(object):  # pylint: disable=R0903
             ],
             "default": "merged",
         },
-    }  # pylint: disable=C0301
+    }

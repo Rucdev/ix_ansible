@@ -1,23 +1,20 @@
 #
-# -*- coding: utf-8 -*-
 # Copyright 2026 Red Hat
 # GNU General Public License v3.0+
 # (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
-#
+"""The ix_l2_interfaces class.
 
-from __future__ import absolute_import, division, print_function
-
-__metaclass__ = type
-
-"""
-The ix_l2_interfaces config file.
 It is in this file where the current configuration (as dict)
 is compared to the provided configuration (as dict) and the command set
 necessary to bring the current configuration to its desired end-state is
 created.
 """
 
+from __future__ import annotations
+
 import re
+
+from typing import TYPE_CHECKING
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module import (
     ResourceModule,
@@ -25,15 +22,23 @@ from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.r
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.utils import (
     dict_merge,
 )
+
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.facts import (
     Facts,
 )
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.l2_interfaces import (
-    L2_interfacesTemplate,
+    L2InterfacesTemplate,
 )
+
+if TYPE_CHECKING:
+    from ansible.module_utils.basic import AnsibleModule
 
 DEFAULT_TPID = "8100"
 TPID_MIN = 0x5DD
+VLAN_ID_MIN = 1
+VLAN_ID_MAX = 4095
+BRIDGE_GROUP_MIN = 1
+BRIDGE_GROUP_MAX = 65535
 
 RESTART_WARNING = (
     "IX may need a router restart before an encapsulation dot1q change takes "
@@ -42,36 +47,36 @@ RESTART_WARNING = (
 )
 
 
-def normalize_tpid(tpid):
-    """Return the TPID as IX shows it (lower-case hex without leading zeros),
-    or None if it is not a hex number."""
+def normalize_tpid(tpid: str | None) -> str | None:
+    """Return the TPID as IX shows it, or None if it is not a hex number.
+
+    IX shows the TPID in lower-case hex without leading zeros.
+    """
     if tpid is None:
         return DEFAULT_TPID
     value = str(tpid).strip().lower()
-    if value.startswith("0x"):
-        value = value[2:]
+    value = value.removeprefix("0x")
     if not re.match(r"^[0-9a-f]{1,4}$", value):
         return None
     return format(int(value, 16), "x")
 
 
-class L2_interfaces(ResourceModule):
-    """
-    The ix_l2_interfaces config class
-    """
+class L2Interfaces(ResourceModule):
+    """The ix_l2_interfaces class."""
 
-    def __init__(self, module):
-        super(L2_interfaces, self).__init__(
+    def __init__(self, module: AnsibleModule) -> None:
+        """Set up the resource module with the argument spec and the template."""
+        super().__init__(
             empty_fact_val=[],
             facts_module=Facts(module),
             module=module,
             resource="l2_interfaces",
-            tmplt=L2_interfacesTemplate(),
+            tmplt=L2InterfacesTemplate(),
         )
         self._kept_dot1q = []
 
-    def execute_module(self):
-        """Execute the module
+    def execute_module(self) -> dict:
+        """Execute the module.
 
         :rtype: A dictionary
         :returns: The result from module execution
@@ -83,15 +88,17 @@ class L2_interfaces(ResourceModule):
                 self.warnings.append(RESTART_WARNING)
             if self._kept_dot1q:
                 self.warnings.append(
-                    "encapsulation dot1q was left unchanged on %s: IX has no "
+                    "encapsulation dot1q was left unchanged on "
+                    f"{', '.join(self._kept_dot1q)}: IX has no "
                     "'no encapsulation dot1q' for Ethernet sub-interfaces. "
                     "Remove the sub-interface itself (no interface NAME) to "
-                    "drop the VLAN tag." % ", ".join(self._kept_dot1q)
+                    "drop the VLAN tag.",
                 )
             self.run_commands()
         return self.result
 
-    def _validate_want(self):
+    def _validate_want(self) -> None:
+        """Fail the module on a value IX does not accept; normalize the TPID."""
         for entry in self.want or []:
             name = entry["name"]
             dot1q = entry.get("dot1q")
@@ -99,31 +106,32 @@ class L2_interfaces(ResourceModule):
                 if name.endswith(".0"):
                     self._module.fail_json(
                         msg="dot1q can only be set on a sub-interface "
-                        "(e.g. GigaEthernet0.1), not on %s" % name
+                        f"(e.g. GigaEthernet0.1), not on {name}",
                     )
-                if not 1 <= dot1q["vlan_id"] <= 4095:
+                if not VLAN_ID_MIN <= dot1q["vlan_id"] <= VLAN_ID_MAX:
                     self._module.fail_json(
-                        msg="dot1q.vlan_id must be between 1 and 4095: %s (%s)"
-                        % (dot1q["vlan_id"], name)
+                        msg=f"dot1q.vlan_id must be between {VLAN_ID_MIN} and "
+                        f"{VLAN_ID_MAX}: {dot1q['vlan_id']} ({name})",
                     )
                 tpid = normalize_tpid(dot1q.get("tpid"))
                 if tpid is None or int(tpid, 16) < TPID_MIN:
                     self._module.fail_json(
                         msg="dot1q.tpid must be a hex value between 5dd and ffff: "
-                        "%s (%s)" % (dot1q.get("tpid"), name)
+                        f"{dot1q.get('tpid')} ({name})",
                     )
                 dot1q["tpid"] = tpid
             bridge_group = entry.get("bridge_group")
-            if bridge_group and not 1 <= bridge_group["group"] <= 65535:
+            if (
+                bridge_group
+                and not BRIDGE_GROUP_MIN <= bridge_group["group"] <= BRIDGE_GROUP_MAX
+            ):
                 self._module.fail_json(
-                    msg="bridge_group.group must be between 1 and 65535: %s (%s)"
-                    % (bridge_group["group"], name)
+                    msg=f"bridge_group.group must be between {BRIDGE_GROUP_MIN} and "
+                    f"{BRIDGE_GROUP_MAX}: {bridge_group['group']} ({name})",
                 )
 
-    def generate_commands(self):
-        """Generate configuration commands to send based on
-        want, have and desired state.
-        """
+    def generate_commands(self) -> None:
+        """Generate the commands to send based on want, have and the state."""
         wantd = {entry["name"]: entry for entry in self.want or []}
         haved = {entry["name"]: entry for entry in self.have or []}
         for entry in haved.values():
@@ -146,7 +154,7 @@ class L2_interfaces(ResourceModule):
         for name, want in wantd.items():
             self._compare(want=want, have=haved.get(name, {"name": name}))
 
-    def _compare(self, want, have):
+    def _compare(self, want: dict, have: dict) -> None:
         begin = len(self.commands)
 
         wdot1q = want.get("dot1q")
@@ -162,9 +170,12 @@ class L2_interfaces(ResourceModule):
         wbridge = want.get("bridge_group")
         hbridge = have.get("bridge_group")
         if hbridge and hbridge != wbridge:
-            self.addcmd(have, "bridge_group", True)
+            self.addcmd(have, "bridge_group", negate=True)
         if wbridge and wbridge != hbridge:
             self.addcmd(want, "bridge_group")
 
         if len(self.commands) != begin:
-            self.commands.insert(begin, self._tmplt.render(want, "name", False))
+            self.commands.insert(
+                begin,
+                self._tmplt.render(want, "name", negate=False),
+            )
