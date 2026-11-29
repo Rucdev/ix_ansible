@@ -48,6 +48,7 @@ Parameters
                                     <li>all</li>
                                     <li>hostname</li>
                                     <li>interfaces</li>
+                                    <li>l2_interfaces</li>
                                     <li>l3_interfaces</li>
                                     <li>ospf_interfaces</li>
                                     <li>ospfv2</li>
