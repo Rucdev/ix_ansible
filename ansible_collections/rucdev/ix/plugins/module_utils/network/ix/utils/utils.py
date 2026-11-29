@@ -23,7 +23,11 @@ if TYPE_CHECKING:
 ADDRESS_PARTS = 2
 IPV4_MAX_PREFIX_LENGTH = 32
 IPV6_MAX_PREFIX_LENGTH = 128
-PREFIX_LENGTH_RE = re.compile(r"[0-9]+")
+# A prefix length is a decimal number without leading zeros, of up to 2 digits
+# for IPv4 and up to 3 digits for IPv6. IX accepts "/024" but stores it as "/24",
+# so a value with leading zeros would never match the device config.
+IPV4_PREFIX_LENGTH_RE = re.compile(r"0|[1-9][0-9]?")
+IPV6_PREFIX_LENGTH_RE = re.compile(r"0|[1-9][0-9]{0,2}")
 
 
 def validate_ipv4(module: AnsibleModule, value: str) -> None:
@@ -39,7 +43,10 @@ def validate_ipv4(module: AnsibleModule, value: str) -> None:
         return
 
     address, length = parts
-    if not PREFIX_LENGTH_RE.fullmatch(length) or int(length) > IPV4_MAX_PREFIX_LENGTH:
+    if (
+        not IPV4_PREFIX_LENGTH_RE.fullmatch(length)
+        or int(length) > IPV4_MAX_PREFIX_LENGTH
+    ):
         module.fail_json(
             msg=f"invalid value for mask: {length}, mask should be in range 0-32",
         )
@@ -66,7 +73,10 @@ def validate_ipv6(value: str, module: AnsibleModule) -> None:
         return
 
     address, length = parts
-    if not PREFIX_LENGTH_RE.fullmatch(length) or int(length) > IPV6_MAX_PREFIX_LENGTH:
+    if (
+        not IPV6_PREFIX_LENGTH_RE.fullmatch(length)
+        or int(length) > IPV6_MAX_PREFIX_LENGTH
+    ):
         module.fail_json(
             msg=f"invalid value for mask: {length}, mask should be in range 0-128",
         )
