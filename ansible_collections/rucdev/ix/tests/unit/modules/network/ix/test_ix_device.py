@@ -299,6 +299,14 @@ class TestIxDeviceModule(TestIxModule):
         set_module_args({"config": [{"name": "GigaEthernet2"}], "state": "purged"})
         self.execute_module(failed=True)
 
+    def test_ix_device_reset_not_supported(self) -> None:
+        """The reset option was never implemented and has been removed."""
+        set_module_args(
+            {"config": [{"name": "GigaEthernet2"}], "reset": {"name": "GigaEthernet2"}},
+        )
+        result = self.execute_module(failed=True)
+        assert "reset" in result["msg"]
+
     def test_ix_device_keepalive_requires_both_values(self) -> None:
         """Keepalive with only one value is rejected instead of being dropped.
 

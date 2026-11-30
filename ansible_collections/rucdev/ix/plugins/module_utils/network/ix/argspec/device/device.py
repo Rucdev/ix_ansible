@@ -65,7 +65,6 @@ class DeviceArgs:
                 "speed": {"choices": ["10", "100", "1000", "auto"], "type": "str"},
             },
         },
-        "reset": {"options": {"name": {"type": "str"}}, "type": "dict"},
         "running_config": {"type": "str"},
         "state": {
             "choices": [

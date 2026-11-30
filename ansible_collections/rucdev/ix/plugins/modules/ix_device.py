@@ -134,15 +134,6 @@ options:
           - "100"
           - "1000"
           - auto
-  reset:
-    description:
-      - Not implemented. This option is ignored.
-    type: dict
-    suboptions:
-      name:
-        description:
-          - The name of the device.
-        type: str
   running_config:
     description:
       - This option is used only with state I(parsed).
