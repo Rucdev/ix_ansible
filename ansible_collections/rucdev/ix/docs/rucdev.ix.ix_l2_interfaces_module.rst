@@ -8,7 +8,7 @@ rucdev.ix.ix_l2_interfaces
 **Resource module to configure L2 interfaces.**
 
 
-Version added: 0.3.0
+Version added: 0.4.0
 
 .. contents::
    :local:

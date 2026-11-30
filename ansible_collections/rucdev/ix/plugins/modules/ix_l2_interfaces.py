@@ -12,7 +12,7 @@ description:
   - This module provides declarative management of the layer 2 settings of
     NEC IX interfaces, that is the 802.1Q VLAN tag of a sub-interface
     (C(encapsulation dot1q)) and bridge group membership (C(bridge-group)).
-version_added: 0.3.0
+version_added: 0.4.0
 author:
   - Yushi Takeda(@Rucdev)
 notes:
