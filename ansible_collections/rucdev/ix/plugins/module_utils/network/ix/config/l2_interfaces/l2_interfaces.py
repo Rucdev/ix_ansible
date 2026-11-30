@@ -103,7 +103,8 @@ class L2Interfaces(ResourceModule):
             name = entry["name"]
             dot1q = entry.get("dot1q")
             if dot1q:
-                if name.endswith(".0"):
+                _, dot, sub_id = name.rpartition(".")
+                if not dot or sub_id == "0":
                     self._module.fail_json(
                         msg="dot1q can only be set on a sub-interface "
                         f"(e.g. GigaEthernet0.1), not on {name}",

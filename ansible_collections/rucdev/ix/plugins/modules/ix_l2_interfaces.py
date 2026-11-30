@@ -52,7 +52,8 @@ options:
       dot1q:
         description:
           - 802.1Q VLAN tagging of the sub-interface (C(encapsulation dot1q)).
-          - Only valid on sub-interfaces, i.e. not on C(GigaEthernetX.0).
+          - Only valid on sub-interfaces, i.e. not on C(GigaEthernetX.0) or on a
+            name without a sub-interface number such as C(BVI1).
         type: dict
         suboptions:
           vlan_id:
@@ -147,6 +148,9 @@ EXAMPLES = """
 #   no ip address
 #   bridge-group 1
 #   shutdown
+#
+# auto-connect (the PPPoE default) stays after the change to dot1q,
+# but IX ignores it on a tagged VLAN interface.
 
 # Using replaced
 
