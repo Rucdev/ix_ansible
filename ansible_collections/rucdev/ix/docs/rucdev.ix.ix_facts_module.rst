@@ -46,6 +46,7 @@ Parameters
                 <td>
                         <ul style="margin: 0; padding: 0"><b>Choices:</b>
                                     <li>all</li>
+                                    <li>device</li>
                                     <li>hostname</li>
                                     <li>interfaces</li>
                                     <li>l3_interfaces</li>

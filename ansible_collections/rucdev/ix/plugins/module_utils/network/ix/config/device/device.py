@@ -2,7 +2,7 @@
 # Copyright 2023 AP Communications
 # GNU General Public License v3.0+
 # (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
-"""The ix_device_interfaces config class.
+"""The ix_device config class.
 
 It is in this file where the current configuration (as dict)
 is compared to the provided configuration (as dict) and the command set
@@ -12,6 +12,7 @@ created.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import TYPE_CHECKING
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module import (
@@ -24,29 +25,46 @@ from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.u
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.facts import (
     Facts,
 )
-from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.device_interfaces import (
-    DeviceInterfacesTemplate,
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.device import (
+    DeviceTemplate,
 )
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
+# "no keepalive" disables keepalive on IX. Sending the IX defaults instead
+# removes the keepalive line from the running-config.
+KEEPALIVE_DEFAULT = "keepalive 4 3"
 
-class DeviceInterfaces(ResourceModule):
-    """The ix_device_interfaces config class."""
+# IX accepts these values but never shows them in the running-config
+# (verified on IX2215 10.11.17), so a value equal to the default is the same
+# as not setting it. Without this, giving a default would never be idempotent.
+DEFAULTS = {
+    "duplex": "auto",
+    "keepalive": {"down_notification_time": 4, "down_notification_count": 3},
+    "speed": "auto",
+}
+SFLOW_DEFAULTS = {"max_header_size": 128}
+# mdi-mdix is left out on purpose: its default depends on the model and the
+# device (the 10.11 reference says mdix on a switching hub and mdi on the
+# others, but IX3010 has exceptions and older models are not covered). So an
+# mdix equal to the default is sent every time instead of being guessed.
+
+
+class Device(ResourceModule):
+    """The ix_device config class."""
 
     def __init__(self, module: AnsibleModule) -> None:
         """Set up the resource module with the argument spec and the template."""
         super().__init__(
-            empty_fact_val={},
+            empty_fact_val=[],
             facts_module=Facts(module),
             module=module,
-            resource="device_interfaces",
-            tmplt=DeviceInterfacesTemplate(),
+            resource="device",
+            tmplt=DeviceTemplate(),
         )
         self.parsers = [
             "duplex",
-            "keepalive",
             "mdix",
             "output_buffer",
             "sflow.max_header_size",
@@ -76,8 +94,12 @@ class DeviceInterfaces(ResourceModule):
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
 
+        # rendered has no device to compare with, so it keeps the defaults
+        if self.state != "rendered":
+            wantd = {k: self._drop_defaults(want) for k, want in wantd.items()}
+
         # if state is deleted, empty out wantd and set haved to wantd
-        if self.state in ["deleted", "purged"]:
+        if self.state == "deleted":
             haved = {k: v for k, v in haved.items() if k in wantd or not wantd}
             wantd = {}
 
@@ -87,17 +109,36 @@ class DeviceInterfaces(ResourceModule):
                 if k not in wantd:
                     self._compare(want={}, have=have)
 
-        if self.state == "purged":
-            for have in haved.values():
-                self.purge(have)
-        else:
-            for k, want in wantd.items():
-                self._compare(want=want, have=haved.pop(k, {}))
+        for k, want in wantd.items():
+            self._compare(want=want, have=haved.pop(k, {}))
+
+    def _drop_defaults(self, want: dict) -> dict:
+        """Return want without the values that equal the IX defaults.
+
+        The running-config never shows them, so have never has them.
+        mdix is not handled here; see SFLOW_DEFAULTS.
+        Dropping them from want turns a change back to the default into the
+        "no" command, and makes giving the default idempotent.
+        """
+        want = deepcopy(want)
+        for key, default in DEFAULTS.items():
+            if want.get(key) == default:
+                del want[key]
+
+        sflow = want.get("sflow")
+        if sflow:
+            for key, default in SFLOW_DEFAULTS.items():
+                if sflow.get(key) == default:
+                    del sflow[key]
+            if not sflow:
+                del want["sflow"]
+        return want
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
+        self._compare_keepalive(want, have)
 
         if len(self.commands) != begin:
             self.commands.insert(
@@ -105,9 +146,19 @@ class DeviceInterfaces(ResourceModule):
                 self._tmplt.render(want or have, "device", negate=False),
             )
 
-    def purge(self, have: dict) -> None:
-        """Handle operation for purged state."""
-        self.commands.append(self._tmplt.render(have, "device", negate=True))
+    def _compare_keepalive(self, want: dict, have: dict) -> None:
+        """Set keepalive, or set the IX defaults when removing it.
+
+        "no keepalive" disables keepalive on IX, so it is never sent.
+        """
+        want_ka = want.get("keepalive")
+        have_ka = have.get("keepalive")
+        if want_ka == have_ka:
+            return
+        if want_ka:
+            self.addcmd(want, "keepalive", negate=False)
+        elif have_ka:
+            self.commands.append(KEEPALIVE_DEFAULT)
 
     def normalize_interface_names(self, param: dict) -> dict:
         """Return param unchanged; IX interface names need no normalization."""

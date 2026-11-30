@@ -3,7 +3,7 @@
 # (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
 
-"""The Interfaces parser templates file.
+"""The Device parser templates file.
 
 This contains
 a list of parser definitions and associated functions that
@@ -25,8 +25,8 @@ if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
 
-class DeviceInterfacesTemplate(NetworkTemplate):
-    """Parsers and command templates of the ix_device_interfaces module."""
+class DeviceTemplate(NetworkTemplate):
+    """Parsers and command templates of the ix_device module."""
 
     def __init__(
         self,
@@ -77,15 +77,13 @@ class DeviceInterfacesTemplate(NetworkTemplate):
                     ^\s+(port\s\d\s)?keepalive\s(?P<down_notification_time>\d+)\s(?P<down_notification_count>\d+)$""",
                 re.VERBOSE,
             ),
-            "setval": "keepalive {{ down_notification_time }} {{ down_notification_count }}",
+            "setval": "keepalive {{ keepalive.down_notification_time }} {{ keepalive.down_notification_count }}",
             "result": {
                 "{{ name }}": {
-                    "keepalive": [
-                        {
-                            "down_notification_time": "{{ down_notification_time }}",
-                            "down_notification_count": "{{ down_notification_count }}",
-                        },
-                    ],
+                    "keepalive": {
+                        "down_notification_time": "{{ down_notification_time }}",
+                        "down_notification_count": "{{ down_notification_count }}",
+                    },
                 },
             },
         },

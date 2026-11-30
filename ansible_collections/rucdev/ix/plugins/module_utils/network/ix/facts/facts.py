@@ -9,6 +9,9 @@ from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.f
     FactsBase,
 )
 
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.device.device import (
+    DeviceFacts,
+)
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.hostname.hostname import (
     HostnameFacts,
 )
@@ -32,6 +35,7 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.static_
 )
 
 FACT_RESOURCE_SUBSETS = {
+    "device": DeviceFacts,
     "hostname": HostnameFacts,
     "interfaces": InterfacesFacts,
     "l3_interfaces": L3InterfacesFacts,

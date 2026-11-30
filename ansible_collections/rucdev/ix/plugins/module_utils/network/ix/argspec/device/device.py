@@ -21,33 +21,31 @@
 #
 #############################################
 
-"""The arg spec for the ix_device_interfaces module."""
+"""The arg spec for the ix_device module."""
 
 from typing import ClassVar
 
 
-class DeviceInterfacesArgs:
-    """The arg spec for the ix_device_interfaces module."""
+class DeviceArgs:
+    """The arg spec for the ix_device module."""
 
     argument_spec: ClassVar[dict] = {
         "config": {
             "type": "list",
             "elements": "dict",
             "options": {
-                "duplex": {
-                    "choices": ["auto", "full", "half"],
-                    "default": "auto",
-                    "type": "str",
-                },
+                "duplex": {"choices": ["auto", "full", "half"], "type": "str"},
                 "keepalive": {
-                    "type": "list",
-                    "elements": "dict",
+                    "type": "dict",
                     "options": {
                         "down_notification_time": {"type": "int"},
                         "down_notification_count": {"type": "int"},
                     },
+                    "required_together": [
+                        ["down_notification_time", "down_notification_count"],
+                    ],
                 },
-                "mdix": {"choices": ["mdi", "mdix"], "type": "str", "default": "mdix"},
+                "mdix": {"choices": ["mdi", "mdix"], "type": "str"},
                 "name": {"required": True, "type": "str"},
                 "output_buffer": {"type": "int"},
                 "sflow": {
@@ -67,7 +65,7 @@ class DeviceInterfacesArgs:
                 "speed": {"choices": ["10", "100", "1000", "auto"], "type": "str"},
             },
         },
-        "reset": {"options": {"name": {"type": "str"}}, "type": "dict"},
+        "running_config": {"type": "str"},
         "state": {
             "choices": [
                 "merged",
@@ -76,7 +74,6 @@ class DeviceInterfacesArgs:
                 "deleted",
                 "rendered",
                 "gathered",
-                "purged",
                 "parsed",
             ],
             "default": "merged",

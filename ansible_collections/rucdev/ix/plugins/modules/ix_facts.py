@@ -41,6 +41,7 @@ options:
     elements: str
     choices:
       - all
+      - device
       - hostname
       - interfaces
       - l3_interfaces

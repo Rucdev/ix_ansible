@@ -12,6 +12,7 @@ class FactsArgs:
 
     choices: ClassVar[list] = [
         "all",
+        "device",
         "hostname",
         "interfaces",
         "l3_interfaces",
