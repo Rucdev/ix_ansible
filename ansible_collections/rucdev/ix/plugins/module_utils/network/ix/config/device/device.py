@@ -45,12 +45,10 @@ DEFAULTS = {
     "speed": "auto",
 }
 SFLOW_DEFAULTS = {"max_header_size": 128}
-
-# The mdi-mdix default depends on the device: mdix on a switching hub
-# (SWHUB, such as GigaEthernet2 on IX2215), mdi on the others.
-MDIX_DEFAULT = "mdi"
-MDIX_DEFAULT_SWHUB = "mdix"
-SWHUB_MARKER = "switching hub"
+# mdi-mdix is left out on purpose: its default depends on the model and the
+# device (the 10.11 reference says mdix on a switching hub and mdi on the
+# others, but IX3010 has exceptions and older models are not covered). So an
+# mdix equal to the default is sent every time instead of being guessed.
 
 
 class Device(ResourceModule):
@@ -75,7 +73,6 @@ class Device(ResourceModule):
             "sflow.sampling_rate.out",
             "speed",
         ]
-        self._mdix_defaults: dict[str, str] = {}
 
     def execute_module(self) -> dict:
         """Execute the module.
@@ -99,10 +96,7 @@ class Device(ResourceModule):
 
         # rendered has no device to compare with, so it keeps the defaults
         if self.state != "rendered":
-            wantd = {
-                k: self._drop_defaults(want, haved.get(k, {}))
-                for k, want in wantd.items()
-            }
+            wantd = {k: self._drop_defaults(want) for k, want in wantd.items()}
 
         # if state is deleted, empty out wantd and set haved to wantd
         if self.state == "deleted":
@@ -118,10 +112,11 @@ class Device(ResourceModule):
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
 
-    def _drop_defaults(self, want: dict, have: dict) -> dict:
+    def _drop_defaults(self, want: dict) -> dict:
         """Return want without the values that equal the IX defaults.
 
         The running-config never shows them, so have never has them.
+        mdix is not handled here; see SFLOW_DEFAULTS.
         Dropping them from want turns a change back to the default into the
         "no" command, and makes giving the default idempotent.
         """
@@ -137,21 +132,7 @@ class Device(ResourceModule):
                     del sflow[key]
             if not sflow:
                 del want["sflow"]
-
-        # Only an mdix that is not configured yet needs the default. When have
-        # has one, it is not the default, and sending want's value is correct.
-        mdix = want.get("mdix")
-        if mdix and "mdix" not in have and mdix == self._mdix_default(want["name"]):
-            del want["mdix"]
         return want
-
-    def _mdix_default(self, name: str) -> str:
-        """Return the mdi-mdix default of the device, asking the device once."""
-        if name not in self._mdix_defaults:
-            output = self._connection.configure_get(f"show devices {name}")
-            swhub = SWHUB_MARKER in output.lower()
-            self._mdix_defaults[name] = MDIX_DEFAULT_SWHUB if swhub else MDIX_DEFAULT
-        return self._mdix_defaults[name]
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""

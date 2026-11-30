@@ -39,15 +39,6 @@ RUNNING_CONFIG = dedent("""\
     !
     """)
 
-# "show devices" of a device that is not a switching hub, and of one that is.
-SHOW_DEVICES = (
-    "Device GigaEthernet1 is down\n  GigaEthernet status:\n    Port status is down\n"
-)
-SHOW_DEVICES_SWHUB = (
-    "Device GigaEthernet2 is down\n  GigaEthernet status:\n"
-    "    Extended card is switching hub\n      Port 1 status is down\n"
-)
-
 GE2 = {
     "name": "GigaEthernet2",
     "duplex": "full",
@@ -89,12 +80,7 @@ class TestIxDeviceModule(TestIxModule):
             "ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module_base."
             "get_resource_connection",
         )
-        self.connection = self.mock_get_resource_connection.start().return_value
-        self.connection.configure_get.side_effect = lambda command: (
-            SHOW_DEVICES_SWHUB
-            if command == "show devices GigaEthernet2"
-            else SHOW_DEVICES
-        )
+        self.mock_get_resource_connection.start()
 
         self.mock_get_data = patch(
             "ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.device.device."
@@ -239,7 +225,7 @@ class TestIxDeviceModule(TestIxModule):
         """Merged with the IX defaults on unset devices changes nothing.
 
         IX never shows defaults in the running-config, so they are the same as
-        not set. The mdi-mdix default is mdi, but mdix on a switching hub.
+        not set.
         """
         defaults = {
             "duplex": "auto",
@@ -253,16 +239,20 @@ class TestIxDeviceModule(TestIxModule):
         set_module_args(
             {
                 "config": [
-                    {"name": "GigaEthernet1", "mdix": "mdi", **defaults},
-                    {"name": "GigaEthernet2", "mdix": "mdix", **defaults},
+                    {"name": "GigaEthernet1", **defaults},
+                    {"name": "GigaEthernet2", **defaults},
                 ],
                 "state": "merged",
             },
         )
         self.execute_module(changed=False, commands=[])
 
-    def test_ix_device_merged_mdix_not_default(self) -> None:
-        """Merged sends an mdi-mdix value that is not the default of the device."""
+    def test_ix_device_merged_mdix_always_sent(self) -> None:
+        """Merged sends an unset mdi-mdix even when it may be the default.
+
+        The default depends on the model and the device, so the module does
+        not guess it. Giving the default mdix is not idempotent.
+        """
         self.get_data.return_value = (
             "device GigaEthernet1\n!\ndevice GigaEthernet2\n!\n"
         )
@@ -322,12 +312,6 @@ class TestIxDeviceModule(TestIxModule):
             },
         )
         self.execute_module(changed=True, commands=[*GE2_REMOVED])
-
-    def test_ix_device_show_devices_only_when_needed(self) -> None:
-        """The device is asked for its type only when an unset mdix is given."""
-        set_module_args({"config": [GE2], "state": "merged"})
-        self.execute_module(changed=False, commands=[])
-        self.connection.configure_get.assert_not_called()
 
     def test_ix_device_rendered_keeps_defaults(self) -> None:
         """Rendered has no device to compare with, so it renders the defaults."""
