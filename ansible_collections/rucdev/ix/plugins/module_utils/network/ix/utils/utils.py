@@ -11,42 +11,80 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import ipaddress
+import re
 
-from ansible.module_utils.common.network import is_masklen
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
 # An address with a prefix length, "<address>/<length>", splits into two parts.
 ADDRESS_PARTS = 2
+IPV4_MAX_PREFIX_LENGTH = 32
 IPV6_MAX_PREFIX_LENGTH = 128
+# A prefix length is a decimal number without leading zeros, of up to 2 digits
+# for IPv4 and up to 3 digits for IPv6. IX accepts "/024" but stores it as "/24",
+# so a value with leading zeros would never match the device config.
+IPV4_PREFIX_LENGTH_RE = re.compile(r"0|[1-9][0-9]?")
+IPV6_PREFIX_LENGTH_RE = re.compile(r"0|[1-9][0-9]{0,2}")
 
 
 def validate_ipv4(module: AnsibleModule, value: str) -> None:
-    """Fail the module unless value is an IPv4 address with a prefix length."""
-    if value:
-        address = value.split("/")
-        if len(address) != ADDRESS_PARTS:
-            module.fail_json(
-                msg=f"address format is <ipv4 address>/<mask>, got invalid format {value}",
-            )
+    """Fail the module unless value is an IPv4 address with a prefix length up to 32."""
+    if not value:
+        return
 
-        if not is_masklen(address[1]):
-            module.fail_json(
-                msg=f"invalid value for mask: {address[1]}, mask should be in range 0-32",
-            )
+    parts = value.split("/")
+    if len(parts) != ADDRESS_PARTS:
+        module.fail_json(
+            msg=f"address format is <ipv4 address>/<mask>, got invalid format {value}",
+        )
+        return
+
+    address, length = parts
+    if (
+        not IPV4_PREFIX_LENGTH_RE.fullmatch(length)
+        or int(length) > IPV4_MAX_PREFIX_LENGTH
+    ):
+        module.fail_json(
+            msg=f"invalid value for mask: {length}, mask should be in range 0-32",
+        )
+        return
+
+    try:
+        ipaddress.IPv4Address(address)
+    except ValueError:
+        module.fail_json(
+            msg=f"invalid value for address: {address}, address should be an IPv4 address",
+        )
 
 
 def validate_ipv6(value: str, module: AnsibleModule) -> None:
     """Fail the module unless value is an IPv6 address with a prefix length up to 128."""
-    if value:
-        address = value.split("/")
-        if len(address) != ADDRESS_PARTS:
-            module.fail_json(
-                msg=f"address format is <ipv6 address>/<mask>, got invalid format {value}",
-            )
-        elif not 0 <= int(address[1]) <= IPV6_MAX_PREFIX_LENGTH:
-            module.fail_json(
-                msg=f"invalid value for mask: {address[1]}, mask should be in range 0-128",
-            )
+    if not value:
+        return
+
+    parts = value.split("/")
+    if len(parts) != ADDRESS_PARTS:
+        module.fail_json(
+            msg=f"address format is <ipv6 address>/<mask>, got invalid format {value}",
+        )
+        return
+
+    address, length = parts
+    if (
+        not IPV6_PREFIX_LENGTH_RE.fullmatch(length)
+        or int(length) > IPV6_MAX_PREFIX_LENGTH
+    ):
+        module.fail_json(
+            msg=f"invalid value for mask: {length}, mask should be in range 0-128",
+        )
+        return
+
+    try:
+        ipaddress.IPv6Address(address)
+    except ValueError:
+        module.fail_json(
+            msg=f"invalid value for address: {address}, address should be an IPv6 address",
+        )
