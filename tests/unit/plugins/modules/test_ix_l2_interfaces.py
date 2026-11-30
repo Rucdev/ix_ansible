@@ -160,7 +160,12 @@ class TestIxL2InterfacesModule(TestIxModule):
         )
 
     def test_merged_keeps_unspecified_settings(self) -> None:
-        """Merged leaves the settings that are not given as they are."""
+        """Merged leaves the settings that are not given as they are.
+
+        Only the generated commands are checked here. On a real IX this task fails
+        with "% Multiple VLAN not supported", because the port-protected and
+        port-table-size lines still tie GigaEthernet2.2 to group 2 (see notes).
+        """
         set_module_args(
             {
                 "config": [{"name": "GigaEthernet2.2", "bridge_group": {"group": 3}}],
@@ -369,6 +374,17 @@ class TestIxL2InterfacesModule(TestIxModule):
         set_module_args(
             {
                 "config": [{"name": "GigaEthernet2.0", "dot1q": {"vlan_id": 10}}],
+                "state": "merged",
+            },
+        )
+        result = self.execute_module(failed=True)
+        assert "sub-interface" in result["msg"]
+
+    def test_dot1q_without_sub_interface_number_fails(self) -> None:
+        """Dot1q on a name without a sub-interface number fails."""
+        set_module_args(
+            {
+                "config": [{"name": "BVI1", "dot1q": {"vlan_id": 10}}],
                 "state": "merged",
             },
         )

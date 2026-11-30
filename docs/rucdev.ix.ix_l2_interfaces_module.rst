@@ -99,7 +99,7 @@ Parameters
                 </td>
                 <td>
                         <div>802.1Q VLAN tagging of the sub-interface (<code>encapsulation dot1q</code>).</div>
-                        <div>Only valid on sub-interfaces, i.e. not on <code>GigaEthernetX.0</code>.</div>
+                        <div>Only valid on sub-interfaces, i.e. not on <code>GigaEthernetX.0</code> or on a name without a sub-interface number such as <code>BVI1</code>.</div>
                 </td>
             </tr>
                                 <tr>
@@ -270,6 +270,9 @@ Examples
     #   no ip address
     #   bridge-group 1
     #   shutdown
+    #
+    # auto-connect (the PPPoE default) stays after the change to dot1q,
+    # but IX ignores it on a tagged VLAN interface.
 
     # Using replaced
 
