@@ -41,6 +41,9 @@ class DeviceArgs:
                         "down_notification_time": {"type": "int"},
                         "down_notification_count": {"type": "int"},
                     },
+                    "required_together": [
+                        ["down_notification_time", "down_notification_count"],
+                    ],
                 },
                 "mdix": {"choices": ["mdi", "mdix"], "type": "str"},
                 "name": {"required": True, "type": "str"},

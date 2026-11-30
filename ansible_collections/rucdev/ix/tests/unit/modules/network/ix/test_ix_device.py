@@ -298,3 +298,21 @@ class TestIxDeviceModule(TestIxModule):
         """Purged is rejected, because IX does not accept "no device" (verified on IX2215)."""
         set_module_args({"config": [{"name": "GigaEthernet2"}], "state": "purged"})
         self.execute_module(failed=True)
+
+    def test_ix_device_keepalive_requires_both_values(self) -> None:
+        """Keepalive with only one value is rejected instead of being dropped.
+
+        IX has only "keepalive TIME COUNT", so one value alone gives no command.
+        """
+        for keepalive in (
+            {"down_notification_time": 20},
+            {"down_notification_count": 5},
+        ):
+            set_module_args(
+                {
+                    "config": [{"name": "GigaEthernet2", "keepalive": keepalive}],
+                    "state": "replaced",
+                },
+            )
+            result = self.execute_module(failed=True)
+            assert "required together" in result["msg"]

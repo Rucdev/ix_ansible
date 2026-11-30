@@ -86,6 +86,7 @@ Parameters
                 </td>
                 <td>
                         <div>Keepalive settings of the device. The IX defaults are 4 seconds and 3 times.</div>
+                        <div><code>down_notification_time</code> and <code>down_notification_count</code> must be given together, because IX has no command that sets only one of them.</div>
                 </td>
             </tr>
                                 <tr>

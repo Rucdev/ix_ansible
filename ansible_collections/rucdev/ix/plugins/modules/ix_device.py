@@ -76,6 +76,8 @@ options:
       keepalive:
         description:
           - Keepalive settings of the device. The IX defaults are 4 seconds and 3 times.
+          - C(down_notification_time) and C(down_notification_count) must be given together,
+            because IX has no command that sets only one of them.
         type: dict
         suboptions:
           down_notification_time:
