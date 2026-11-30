@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from ansible_collections.rucdev.ix.tests.unit.modules.utils import (
+from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
     AnsibleExitJsonError,
     AnsibleFailJsonError,
     ModuleTestCase,

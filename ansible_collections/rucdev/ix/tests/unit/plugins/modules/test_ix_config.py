@@ -13,7 +13,9 @@ from unittest.mock import ANY, MagicMock, patch
 
 from ansible_collections.rucdev.ix.plugins.cliconf.ix import Cliconf
 from ansible_collections.rucdev.ix.plugins.modules import ix_config
-from ansible_collections.rucdev.ix.tests.unit.modules.utils import set_module_args
+from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    set_module_args,
+)
 
 from .ix_module import TestIxModule
 
