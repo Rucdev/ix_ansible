@@ -345,6 +345,32 @@ class TestIxL2InterfacesModule(TestIxModule):
         result = self.execute_module(changed=False)
         assert result["parsed"] == GATHERED
 
+    def test_parsed_vlan_group_interfaces(self) -> None:
+        """Parsed reads the interfaces of a vlan-group, such as GigaEthernet2:1.0."""
+        running_config = dedent("""\
+            interface GigaEthernet2:1.0
+              no ip address
+              bridge-group 1
+              shutdown
+            !
+            interface GigaEthernet2:1.1
+              encapsulation dot1q 10 tpid 8100
+              auto-connect
+              no ip address
+              bridge-group 1
+              shutdown
+            """)
+        set_module_args({"running_config": running_config, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == [
+            {"name": "GigaEthernet2:1.0", "bridge_group": {"group": 1}},
+            {
+                "name": "GigaEthernet2:1.1",
+                "dot1q": {"vlan_id": 10, "tpid": "8100"},
+                "bridge_group": {"group": 1},
+            },
+        ]
+
     def test_rendered(self) -> None:
         """Rendered returns the commands with the TPID in lower case."""
         set_module_args(
@@ -374,6 +400,17 @@ class TestIxL2InterfacesModule(TestIxModule):
         set_module_args(
             {
                 "config": [{"name": "GigaEthernet2.0", "dot1q": {"vlan_id": 10}}],
+                "state": "merged",
+            },
+        )
+        result = self.execute_module(failed=True)
+        assert "sub-interface" in result["msg"]
+
+    def test_dot1q_on_vlan_group_base_interface_fails(self) -> None:
+        """Dot1q on the .0 interface of a vlan-group fails."""
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet2:1.0", "dot1q": {"vlan_id": 10}}],
                 "state": "merged",
             },
         )
