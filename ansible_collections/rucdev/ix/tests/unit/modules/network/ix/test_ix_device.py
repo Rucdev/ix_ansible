@@ -39,6 +39,15 @@ RUNNING_CONFIG = dedent("""\
     !
     """)
 
+# "show devices" of a device that is not a switching hub, and of one that is.
+SHOW_DEVICES = (
+    "Device GigaEthernet1 is down\n  GigaEthernet status:\n    Port status is down\n"
+)
+SHOW_DEVICES_SWHUB = (
+    "Device GigaEthernet2 is down\n  GigaEthernet status:\n"
+    "    Extended card is switching hub\n      Port 1 status is down\n"
+)
+
 GE2 = {
     "name": "GigaEthernet2",
     "duplex": "full",
@@ -80,7 +89,12 @@ class TestIxDeviceModule(TestIxModule):
             "ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module_base."
             "get_resource_connection",
         )
-        self.mock_get_resource_connection.start()
+        self.connection = self.mock_get_resource_connection.start().return_value
+        self.connection.configure_get.side_effect = lambda command: (
+            SHOW_DEVICES_SWHUB
+            if command == "show devices GigaEthernet2"
+            else SHOW_DEVICES
+        )
 
         self.mock_get_data = patch(
             "ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.device.device."
@@ -200,7 +214,7 @@ class TestIxDeviceModule(TestIxModule):
         )
 
     def test_ix_device_merged_keepalive_defaults(self) -> None:
-        """Merged sends the keepalive defaults as they are."""
+        """Merged with the keepalive defaults replaces a configured keepalive with them."""
         set_module_args(
             {
                 "config": [
@@ -220,6 +234,115 @@ class TestIxDeviceModule(TestIxModule):
             commands=["device GigaEthernet2", "keepalive 4 3"],
             sort=False,
         )
+
+    def test_ix_device_merged_defaults_idempotent(self) -> None:
+        """Merged with the IX defaults on unset devices changes nothing.
+
+        IX never shows defaults in the running-config, so they are the same as
+        not set. The mdi-mdix default is mdi, but mdix on a switching hub.
+        """
+        defaults = {
+            "duplex": "auto",
+            "keepalive": {"down_notification_time": 4, "down_notification_count": 3},
+            "sflow": {"max_header_size": 128},
+            "speed": "auto",
+        }
+        self.get_data.return_value = (
+            "device GigaEthernet1\n!\ndevice GigaEthernet2\n!\n"
+        )
+        set_module_args(
+            {
+                "config": [
+                    {"name": "GigaEthernet1", "mdix": "mdi", **defaults},
+                    {"name": "GigaEthernet2", "mdix": "mdix", **defaults},
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_device_merged_mdix_not_default(self) -> None:
+        """Merged sends an mdi-mdix value that is not the default of the device."""
+        self.get_data.return_value = (
+            "device GigaEthernet1\n!\ndevice GigaEthernet2\n!\n"
+        )
+        set_module_args(
+            {
+                "config": [
+                    {"name": "GigaEthernet1", "mdix": "mdix"},
+                    {"name": "GigaEthernet2", "mdix": "mdi"},
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "device GigaEthernet1",
+                "mdi-mdix mdix",
+                "device GigaEthernet2",
+                "mdi-mdix mdi",
+            ],
+            sort=False,
+        )
+
+    def test_ix_device_merged_back_to_defaults(self) -> None:
+        """Merged with the defaults removes the configured values."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2",
+                        "duplex": "auto",
+                        "mdix": "mdix",
+                        "speed": "auto",
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "device GigaEthernet2",
+                "no duplex full",
+                "mdi-mdix mdix",
+                "no speed 100",
+            ],
+        )
+
+    def test_ix_device_replaced_defaults(self) -> None:
+        """Replaced with only the defaults removes every configured value."""
+        set_module_args(
+            {
+                "config": [
+                    {"name": "GigaEthernet2", "speed": "auto", "duplex": "auto"},
+                ],
+                "state": "replaced",
+            },
+        )
+        self.execute_module(changed=True, commands=[*GE2_REMOVED])
+
+    def test_ix_device_show_devices_only_when_needed(self) -> None:
+        """The device is asked for its type only when an unset mdix is given."""
+        set_module_args({"config": [GE2], "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+        self.connection.configure_get.assert_not_called()
+
+    def test_ix_device_rendered_keeps_defaults(self) -> None:
+        """Rendered has no device to compare with, so it renders the defaults."""
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet1", "speed": "auto", "mdix": "mdi"}],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "device GigaEthernet1",
+            "mdi-mdix mdi",
+            "speed auto",
+        ]
 
     def test_ix_device_merged_idempotent(self) -> None:
         """Merged with the current settings changes nothing."""

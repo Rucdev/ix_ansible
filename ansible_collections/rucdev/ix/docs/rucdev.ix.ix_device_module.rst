@@ -358,6 +358,7 @@ Notes
    - This module works with connection ``network_cli``.
    - On devices with switch ports (for example GigaEthernet2 on IX2215), IX writes ``speed``, ``duplex`` and ``mdi-mdix`` once per port (``port N speed 100``). The module sets them for all ports and reads back a single value.
    - Settings that are not shown in the running-config are not reported, so ``deleted`` and ``overridden`` only negate settings that are explicitly configured.
+   - IX never shows default values in the running-config, so a value equal to the default (``speed auto``, ``duplex auto``, ``keepalive 4 3``, ``sflow max-header-size 128``, and the ``mdi-mdix`` default of the device) is treated as not set. Giving one is idempotent, and changing a setting back to its default sends the ``no`` command instead. The ``mdi-mdix`` default is ``mdix`` on a switching hub (SWHUB) and ``mdi`` on other devices; the module runs ``show devices`` to tell them apart when needed. ``rendered`` keeps the defaults as given.
    - Removing ``keepalive`` sends ``keepalive 4 3`` (the IX defaults) instead of ``no keepalive``, because ``no keepalive`` disables keepalive.
    - IX does not accept ``no device``, so there is no ``purged`` state.
 

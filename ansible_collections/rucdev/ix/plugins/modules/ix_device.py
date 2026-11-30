@@ -51,6 +51,14 @@ notes:
     The module sets them for all ports and reads back a single value.
   - Settings that are not shown in the running-config are not reported, so
     C(deleted) and C(overridden) only negate settings that are explicitly configured.
+  - IX never shows default values in the running-config, so a value equal to the
+    default (C(speed auto), C(duplex auto), C(keepalive 4 3),
+    C(sflow max-header-size 128), and the C(mdi-mdix) default of the device) is
+    treated as not set. Giving one is idempotent, and changing a setting back to
+    its default sends the C(no) command instead. The C(mdi-mdix) default is
+    C(mdix) on a switching hub (SWHUB) and C(mdi) on other devices; the module
+    runs C(show devices) to tell them apart when needed. C(rendered) keeps the
+    defaults as given.
   - Removing C(keepalive) sends C(keepalive 4 3) (the IX defaults) instead of
     C(no keepalive), because C(no keepalive) disables keepalive.
   - IX does not accept C(no device), so there is no C(purged) state.

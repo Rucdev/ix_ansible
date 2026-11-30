@@ -12,6 +12,7 @@ created.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import TYPE_CHECKING
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module import (
@@ -34,6 +35,22 @@ if TYPE_CHECKING:
 # "no keepalive" disables keepalive on IX. Sending the IX defaults instead
 # removes the keepalive line from the running-config.
 KEEPALIVE_DEFAULT = "keepalive 4 3"
+
+# IX accepts these values but never shows them in the running-config
+# (verified on IX2215 10.11.17), so a value equal to the default is the same
+# as not setting it. Without this, giving a default would never be idempotent.
+DEFAULTS = {
+    "duplex": "auto",
+    "keepalive": {"down_notification_time": 4, "down_notification_count": 3},
+    "speed": "auto",
+}
+SFLOW_DEFAULTS = {"max_header_size": 128}
+
+# The mdi-mdix default depends on the device: mdix on a switching hub
+# (SWHUB, such as GigaEthernet2 on IX2215), mdi on the others.
+MDIX_DEFAULT = "mdi"
+MDIX_DEFAULT_SWHUB = "mdix"
+SWHUB_MARKER = "switching hub"
 
 
 class Device(ResourceModule):
@@ -58,6 +75,7 @@ class Device(ResourceModule):
             "sflow.sampling_rate.out",
             "speed",
         ]
+        self._mdix_defaults: dict[str, str] = {}
 
     def execute_module(self) -> dict:
         """Execute the module.
@@ -79,6 +97,13 @@ class Device(ResourceModule):
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
 
+        # rendered has no device to compare with, so it keeps the defaults
+        if self.state != "rendered":
+            wantd = {
+                k: self._drop_defaults(want, haved.get(k, {}))
+                for k, want in wantd.items()
+            }
+
         # if state is deleted, empty out wantd and set haved to wantd
         if self.state == "deleted":
             haved = {k: v for k, v in haved.items() if k in wantd or not wantd}
@@ -92,6 +117,41 @@ class Device(ResourceModule):
 
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
+
+    def _drop_defaults(self, want: dict, have: dict) -> dict:
+        """Return want without the values that equal the IX defaults.
+
+        The running-config never shows them, so have never has them.
+        Dropping them from want turns a change back to the default into the
+        "no" command, and makes giving the default idempotent.
+        """
+        want = deepcopy(want)
+        for key, default in DEFAULTS.items():
+            if want.get(key) == default:
+                del want[key]
+
+        sflow = want.get("sflow")
+        if sflow:
+            for key, default in SFLOW_DEFAULTS.items():
+                if sflow.get(key) == default:
+                    del sflow[key]
+            if not sflow:
+                del want["sflow"]
+
+        # Only an mdix that is not configured yet needs the default. When have
+        # has one, it is not the default, and sending want's value is correct.
+        mdix = want.get("mdix")
+        if mdix and "mdix" not in have and mdix == self._mdix_default(want["name"]):
+            del want["mdix"]
+        return want
+
+    def _mdix_default(self, name: str) -> str:
+        """Return the mdi-mdix default of the device, asking the device once."""
+        if name not in self._mdix_defaults:
+            output = self._connection.configure_get(f"show devices {name}")
+            swhub = SWHUB_MARKER in output.lower()
+            self._mdix_defaults[name] = MDIX_DEFAULT_SWHUB if swhub else MDIX_DEFAULT
+        return self._mdix_defaults[name]
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
