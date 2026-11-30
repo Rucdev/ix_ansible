@@ -4,7 +4,13 @@
 # (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
 
-"""Unit tests of the ix_config module."""
+"""Unit tests of the ix_config module.
+
+These tests compute the diff with the real cliconf, which runs on the
+controller. ansible-test units runs the tests under tests/unit/plugins/modules
+without the controller part of ansible-core, so cliconf cannot be imported
+there. These tests stay next to the cliconf tests and run as controller tests.
+"""
 
 from __future__ import annotations
 
@@ -13,11 +19,12 @@ from unittest.mock import ANY, MagicMock, patch
 
 from ansible_collections.rucdev.ix.plugins.cliconf.ix import Cliconf
 from ansible_collections.rucdev.ix.plugins.modules import ix_config
+from ansible_collections.rucdev.ix.tests.unit.plugins.modules.ix_module import (
+    TestIxModule,
+)
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
     set_module_args,
 )
-
-from .ix_module import TestIxModule
 
 RUNNING_CONFIG = dedent("""\
     ! NEC Portable Internetwork Core Operating System Software
