@@ -205,7 +205,7 @@ Notes
 -----
 
 .. note::
-   - Tested against NEC IX version 10.10.29 on IX 2215.
+   - Tested against NEC IX versions 10.10.29 and 10.11.17 on IX 2215.
    - This module works with connection ``network_cli``.
    - IX has no ``no encapsulation dot1q`` for Ethernet sub-interfaces, so the module never removes a VLAN tag. With ``replaced``, ``overridden`` and ``deleted`` the tag is left as it is and a warning names the interface. To drop the tag, remove the sub-interface (``no interface NAME``), for example with :ref:`rucdev.ix.ix_config <rucdev.ix.ix_config_module>`.
    - IX may need a router restart before an ``encapsulation dot1q`` change takes effect. The module sends the command but does not restart the router, and warns when it sends one.
@@ -213,6 +213,7 @@ Notes
    - Only bridge group membership is managed. ``bridge-group N port-protected``, ``bridge-group N port-table-size``, ``bridge-group N permanent-address`` and global bridge settings such as ``bridge irb enable`` are not, and ``no bridge-group N`` leaves those lines in place.
    - IX ties an interface to the group named in any of its ``bridge-group N ...`` lines, even without the ``bridge-group N`` membership line, and rejects any other group with ``% Multiple VLAN not supported``. Remove those lines (for example ``no bridge-group N port-protected``) before moving such an interface to another group; otherwise the task fails with that error.
    - Sub-interfaces are never created or removed on purpose, but setting ``dot1q`` or ``bridge_group`` on a sub-interface that does not exist yet creates it.
+   - The port VLAN of a switching hub device (``vlan-group`` under ``device GigaEthernet2``) is not managed. The interfaces it creates, such as ``GigaEthernet2:1.0``, can be used as ``name`` like any other interface.
 
 
 
