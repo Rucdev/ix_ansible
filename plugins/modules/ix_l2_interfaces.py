@@ -16,7 +16,7 @@ version_added: 0.3.0
 author:
   - Yushi Takeda(@Rucdev)
 notes:
-  - Tested against NEC IX version 10.10.29 on IX 2215.
+  - Tested against NEC IX versions 10.10.29 and 10.11.17 on IX 2215.
   - This module works with connection C(network_cli).
   - IX has no C(no encapsulation dot1q) for Ethernet sub-interfaces, so the module
     never removes a VLAN tag. With C(replaced), C(overridden) and C(deleted) the tag
@@ -38,6 +38,9 @@ notes:
     group; otherwise the task fails with that error.
   - Sub-interfaces are never created or removed on purpose, but setting C(dot1q) or
     C(bridge_group) on a sub-interface that does not exist yet creates it.
+  - The port VLAN of a switching hub device (C(vlan-group) under
+    C(device GigaEthernet2)) is not managed. The interfaces it creates, such as
+    C(GigaEthernet2:1.0), can be used as C(name) like any other interface.
 options:
   config:
     description: A list of L2 interface options.
