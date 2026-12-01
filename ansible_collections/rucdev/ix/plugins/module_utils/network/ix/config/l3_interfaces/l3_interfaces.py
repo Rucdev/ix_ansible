@@ -71,6 +71,7 @@ class L3Interfaces(ResourceModule):
         wantd = {each["name"]: each for each in self.want or []}
         haved = {each["name"]: each for each in self.have or []}
 
+        self.validate_entries(wantd)
         for each in wantd, haved:
             self.list_to_dict(each)
 
@@ -188,6 +189,20 @@ class L3Interfaces(ResourceModule):
                 validate_ipv4(self._module, entry["address"])
             elif afi == "ipv6":
                 validate_ipv6(self._module, entry["address"])
+
+    def validate_entries(self, wantd: dict) -> None:
+        """Fail the module if an ipv4 or ipv6 entry in wantd has no value.
+
+        An entry whose values are all empty, such as {"address": ""}, is left
+        as {} by remove_empties. It has no key to be stored under, so it is
+        rejected before list_to_dict.
+        """
+        for name, want in wantd.items():
+            for afi in ("ipv4", "ipv6"):
+                if {} in want.get(afi, []):
+                    self._module.fail_json(
+                        msg=f"an {afi} entry of {name} has no value, set address or remove the entry",
+                    )
 
     def list_to_dict(self, param: dict) -> None:
         """Turn the address lists of each interface into dicts keyed by address."""

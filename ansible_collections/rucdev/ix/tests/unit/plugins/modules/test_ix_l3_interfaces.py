@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from itertools import product
 from textwrap import dedent
 from unittest.mock import patch
 
@@ -21,6 +22,8 @@ RUNNING_CONFIG = dedent("""\
       ipv6 address 2001:db8::1/64
     !
     """)
+
+STATES = ("rendered", "merged", "replaced", "overridden", "deleted")
 
 
 class TestIxL3InterfacesModule(TestIxModule):
@@ -133,3 +136,59 @@ class TestIxL3InterfacesModule(TestIxModule):
             },
         )
         self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_empty_entry(self) -> None:
+        """An ipv4 or ipv6 entry with no value fails in every state."""
+        self.execute_show_command.return_value = RUNNING_CONFIG
+        for afi, entry, state in product(
+            ("ipv4", "ipv6"),
+            ({}, {"address": ""}, {"address": None}),
+            STATES,
+        ):
+            with self.subTest(afi=afi, entry=entry, state=state):
+                set_module_args(
+                    {
+                        "config": [{"name": "GigaEthernet1.0", afi: [entry]}],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    f"an {afi} entry of GigaEthernet1.0 has no value,"
+                    " set address or remove the entry"
+                )
+
+    def test_ix_l3_interfaces_empty_entry_with_valid_entry(self) -> None:
+        """An entry with no value fails even when the list also has a valid entry."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet1.0",
+                        "ipv4": [{"address": "198.51.100.1/24"}, {"address": ""}],
+                    },
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(failed=True)
+        assert "an ipv4 entry of GigaEthernet1.0 has no value" in result["msg"]
+
+    def test_ix_l3_interfaces_entry_without_address(self) -> None:
+        """An entry with a value other than address is not rejected."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet1.0",
+                        "ipv6": [{"autoconfig": {"enable": True}}],
+                    },
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert sorted(result["rendered"]) == [
+            "interface GigaEthernet1.0",
+            "ipv6 address autoconfig",
+        ]
