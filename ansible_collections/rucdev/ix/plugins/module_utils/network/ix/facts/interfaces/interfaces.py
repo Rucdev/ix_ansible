@@ -41,6 +41,28 @@ class InterfacesFacts:
         """Return the running config of the device."""
         return connection.configure_get("show running-config interface")
 
+    def preprocess_lines(self, lines: list[str]) -> list[str]:
+        """Keep only the lines of the interface blocks.
+
+        A full running-config also has blocks such as ``device USB0`` whose
+        sub-commands (``shutdown``, ``description``) the parsers would take
+        for the ones of an interface.
+
+        :param lines: A list of configuration lines.
+
+        :rtypes: list
+        :returns: lines
+        """
+        in_interface = False
+        filtered_lines = []
+
+        for line in lines:
+            if line and not line[0].isspace():
+                in_interface = line.startswith("interface ")
+            if in_interface:
+                filtered_lines.append(line)
+        return filtered_lines
+
     def populate_facts(
         self,
         connection: Connection,
@@ -61,7 +83,7 @@ class InterfacesFacts:
 
         # parse native config using the Interfaces template
         interfaces_parser = InterfacesTemplate(
-            lines=data.splitlines(),
+            lines=self.preprocess_lines(data.splitlines()),
             module=self._module,
         )
         objs = sorted(
