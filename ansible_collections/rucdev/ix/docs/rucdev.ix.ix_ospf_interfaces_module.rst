@@ -125,6 +125,7 @@ Parameters
                 <td>
                         <div>Enable authentication</div>
                         <div>Valid only when afi = ipv4. IX has no OSPFv3 equivalent, so the module fails if this is set under afi = ipv6 or without afi.</div>
+                        <div><code>null</code> is not a choice. On IX, <code>ip ospf authentication null</code> is the same as the default (no authentication) and is not shown in the running-config, so it could never be idempotent. To turn authentication off, leave this option out with <em>state=replaced</em> or <em>state=overridden</em>, or use <em>state=deleted</em>.</div>
                 </td>
             </tr>
             <tr>
@@ -230,6 +231,7 @@ Parameters
                     <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
                     <div style="font-size: small">
                         <span style="color: purple">integer</span>
+                         / <span style="color: red">required</span>
                     </div>
                 </td>
                 <td>
@@ -248,12 +250,14 @@ Parameters
                     <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
                     <div style="font-size: small">
                         <span style="color: purple">string</span>
+                         / <span style="color: red">required</span>
                     </div>
                 </td>
                 <td>
                 </td>
                 <td>
                         <div>md5 password</div>
+                        <div>IX accepts <code>ip ospf message-digest-key</code> only with both the key id and the password.</div>
                 </td>
             </tr>
 

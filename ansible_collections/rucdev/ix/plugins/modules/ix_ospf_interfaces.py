@@ -40,6 +40,10 @@ options:
             description:
               - Enable authentication
               - Valid only when afi = ipv4. IX has no OSPFv3 equivalent, so the module fails if this is set under afi = ipv6 or without afi.
+              - C(null) is not a choice. On IX, C(ip ospf authentication null) is the same as the default
+                (no authentication) and is not shown in the running-config, so it could never be idempotent.
+                To turn authentication off, leave this option out with I(state=replaced) or I(state=overridden),
+                or use I(state=deleted).
             type: str
             choices:
               - message-digest
@@ -67,9 +71,13 @@ options:
               key_id:
                 description: md5 key id(1~255)
                 type: int
+                required: true
               password:
-                description: md5 password
+                description:
+                  - md5 password
+                  - IX accepts C(ip ospf message-digest-key) only with both the key id and the password.
                 type: str
+                required: true
           mtu_ignore:
             description:
               - Ignore MTU mismatch
