@@ -30,6 +30,12 @@ description:
   - This module provides an implementation for manage the configuration
     of NEC IX series.
 version_added: 0.1.0
+notes:
+  - To ensure idempotency and correct diff, the configuration lines given in the module
+    options should be written the way they appear in the running-config of the device,
+    including the indentation.
+  - Lines that never appear in the running-config, such as C(no) commands, are sent and
+    reported as a change on every run.
 options:
   lines:
     description:
