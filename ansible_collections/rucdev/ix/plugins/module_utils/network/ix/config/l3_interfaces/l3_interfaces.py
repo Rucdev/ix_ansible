@@ -187,7 +187,7 @@ class L3Interfaces(ResourceModule):
             if afi == "ipv4":
                 validate_ipv4(self._module, entry["address"])
             elif afi == "ipv6":
-                validate_ipv6(entry["address"], self._module)
+                validate_ipv6(self._module, entry["address"])
 
     def list_to_dict(self, param: dict) -> None:
         """Turn the address lists of each interface into dicts keyed by address."""

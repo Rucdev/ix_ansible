@@ -60,7 +60,7 @@ def validate_ipv4(module: AnsibleModule, value: str) -> None:
         )
 
 
-def validate_ipv6(value: str, module: AnsibleModule) -> None:
+def validate_ipv6(module: AnsibleModule, value: str) -> None:
     """Fail the module unless value is an IPv6 address with a prefix length up to 128."""
     if not value:
         return
