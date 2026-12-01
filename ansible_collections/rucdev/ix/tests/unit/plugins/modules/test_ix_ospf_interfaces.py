@@ -16,7 +16,7 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.parameters import remove_values
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospf_interfaces
-from ansible_collections.rucdev.ix.tests.unit.modules.utils import (
+from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
     AnsibleExitJsonError,
     set_module_args,
 )
