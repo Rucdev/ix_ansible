@@ -49,8 +49,12 @@ class OspfInterfacesArgs:
                             "type": "dict",
                             "no_log": False,
                             "options": {
-                                "key_id": {"type": "int"},
-                                "password": {"type": "str", "no_log": True},
+                                "key_id": {"type": "int", "required": True},
+                                "password": {
+                                    "type": "str",
+                                    "no_log": True,
+                                    "required": True,
+                                },
                             },
                         },
                         "mtu_ignore": {"type": "bool"},

@@ -833,6 +833,33 @@ class TestIxOspfInterfacesModule(TestIxModule):
         result = self.execute_module(changed=False)
         assert sorted(result["rendered"]) == sorted(commands)
 
+    def test_ix_ospf_interfaces_message_digest_key_needs_both(self) -> None:
+        """A message_digest_key without key_id or password is rejected.
+
+        IX rejects "ip ospf message-digest-key KEY_ID" without a password, and
+        before this check the module sent nothing and reported no change.
+        """
+        for key, missing in (
+            ({"key_id": 1}, "password"),
+            ({"password": "md5pw001"}, "key_id"),
+        ):
+            with self.subTest(missing=missing):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet1.0",
+                                "address_family": [
+                                    {"afi": "ipv4", "message_digest_key": key},
+                                ],
+                            },
+                        ],
+                        "state": "merged",
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert f"missing required arguments: {missing}" in result["msg"]
+
     def test_ix_ospf_interfaces_merged_authentication(self) -> None:
         """Merged adds the authentication type and the MD5 key."""
         self.execute_show_command.return_value = dedent("""\
