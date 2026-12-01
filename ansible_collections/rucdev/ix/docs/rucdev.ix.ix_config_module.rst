@@ -334,6 +334,13 @@ Parameters
     <br/>
 
 
+Notes
+-----
+
+.. note::
+   - To ensure idempotency and correct diff, the configuration lines given in the module options should be written the way they appear in the running-config of the device, including the indentation.
+   - Lines that never appear in the running-config, such as ``no`` commands, are sent and reported as a change on every run.
+
 
 
 Examples
