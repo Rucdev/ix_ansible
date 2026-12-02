@@ -36,19 +36,14 @@ options:
   gather_network_resources:
     description:
       - The resources to collect facts for, or C(all) for every resource.
-      - Values with an initial C(!), which exclude a resource, are not accepted.
+      - The resources are C(device), C(hostname), C(interfaces), C(l3_interfaces),
+        C(ospf_interfaces), C(ospfv2), C(ospfv3) and C(static_routes). Any other
+        name fails.
+      - A value with an initial C(!) excludes that resource, for example
+        C(!interfaces). When every value is an exclusion, the other resources
+        are collected.
     type: list
     elements: str
-    choices:
-      - all
-      - device
-      - hostname
-      - interfaces
-      - l3_interfaces
-      - ospf_interfaces
-      - ospfv2
-      - ospfv3
-      - static_routes
     required: false
 """
 
@@ -61,6 +56,12 @@ EXAMPLES = """
 - rucdev.ix.ix_facts:
     gather_network_resources:
       - interfaces
+
+# Collect the facts of every resource except interfaces
+- rucdev.ix.ix_facts:
+    gather_network_resources:
+      - all
+      - "!interfaces"
 """
 
 RETURN = """"""

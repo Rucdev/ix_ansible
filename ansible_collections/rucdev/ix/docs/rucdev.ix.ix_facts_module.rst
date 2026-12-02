@@ -44,21 +44,11 @@ Parameters
                     </div>
                 </td>
                 <td>
-                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
-                                    <li>all</li>
-                                    <li>device</li>
-                                    <li>hostname</li>
-                                    <li>interfaces</li>
-                                    <li>l3_interfaces</li>
-                                    <li>ospf_interfaces</li>
-                                    <li>ospfv2</li>
-                                    <li>ospfv3</li>
-                                    <li>static_routes</li>
-                        </ul>
                 </td>
                 <td>
                         <div>The resources to collect facts for, or <code>all</code> for every resource.</div>
-                        <div>Values with an initial <code>!</code>, which exclude a resource, are not accepted.</div>
+                        <div>The resources are <code>device</code>, <code>hostname</code>, <code>interfaces</code>, <code>l3_interfaces</code>, <code>ospf_interfaces</code>, <code>ospfv2</code>, <code>ospfv3</code> and <code>static_routes</code>. Any other name fails.</div>
+                        <div>A value with an initial <code>!</code> excludes that resource, for example <code>!interfaces</code>. When every value is an exclusion, the other resources are collected.</div>
                 </td>
             </tr>
             <tr>
@@ -97,6 +87,12 @@ Examples
     - rucdev.ix.ix_facts:
         gather_network_resources:
           - interfaces
+
+    # Collect the facts of every resource except interfaces
+    - rucdev.ix.ix_facts:
+        gather_network_resources:
+          - all
+          - "!interfaces"
 
 
 
