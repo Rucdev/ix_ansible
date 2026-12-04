@@ -1,0 +1,67 @@
+# Copyright: Contributors to the Ansible project
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+
+"""Unit tests of the ix terminal plugin."""
+
+from __future__ import annotations
+
+import pytest
+
+from ansible_collections.rucdev.ix.plugins.terminal.ix import TerminalModule
+
+# Responses to rejected lines, as network_cli of ansible.netcommon received them
+# from IX2215 (10.11.18). network_cli matches the last 256 bytes it received,
+# so the long one starts in the middle of the echoed command.
+REJECTED = {
+    "out_of_range": b"ip mtu 100\r\n% 100  -- Out of range.\r\nIX2(config-GigaEthernet2.0)# ",
+    "out_of_range_with_range": (
+        b"keepalive 31 1\r\n% 31  -- Out of range 1 to 30.\r\nIX2(config-GigaEthernet1)# "
+    ),
+    "string_too_long": (
+        b"cription "
+        + b"x" * 38
+        + b"\r\n"
+        + b" " * 29
+        + b"x" * 42
+        + b"\r\n% "
+        + b"x" * 80
+        + b"  -- String too long.\r\nIX2(config-GigaEthernet2.0)# "
+    ),
+    "invalid_command": (
+        b"show nonexistent\r\n% nonexistent  -- Invalid command.\r\nIX2(config)# "
+    ),
+}
+
+# Responses to accepted lines, received the same way.
+ACCEPTED = {
+    "ip_mtu": b"ip mtu 1400\r\nIX2(config-GigaEthernet2.0)# ",
+    "description": b"description uplink to core\r\nIX2(config-GigaEthernet2.0)# ",
+    "keepalive": b"keepalive 10 5\r\nIX2(config-GigaEthernet1)# ",
+    "show_running_config_device": (
+        b"show running-config device\r\ndevice GigaEthernet0\r\n!\r\n"
+        b"device GigaEthernet1\r\n  keepalive 10 5\r\n!\r\ndevice GigaEthernet2\r\n!\r\n"
+        b"device BRI0\r\n  isdn switch-type hsd128k\r\n!\r\n"
+        b"device USB0\r\n  shutdown\r\nIX2(config)# "
+    ),
+}
+
+
+def _is_error(response: bytes) -> bool:
+    """Return whether network_cli treats the response as an error.
+
+    network_cli fails the command when any pattern of terminal_stderr_re is
+    found in the response.
+    """
+    return any(regex.search(response) for regex in TerminalModule.terminal_stderr_re)
+
+
+@pytest.mark.parametrize("response", REJECTED.values(), ids=REJECTED.keys())
+def test_rejected_line_is_an_error(response: bytes) -> None:
+    """A line that IX rejects fails the command instead of reporting a change."""
+    assert _is_error(response)
+
+
+@pytest.mark.parametrize("response", ACCEPTED.values(), ids=ACCEPTED.keys())
+def test_accepted_line_is_not_an_error(response: bytes) -> None:
+    """A line that IX accepts, and the output of a show command, are not errors."""
+    assert not _is_error(response)
