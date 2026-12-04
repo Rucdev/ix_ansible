@@ -10,23 +10,10 @@ from typing import ClassVar
 class FactsArgs:
     """The arg spec for the ix facts module."""
 
-    choices: ClassVar[list] = [
-        "all",
-        "device",
-        "hostname",
-        "interfaces",
-        "l3_interfaces",
-        "ospf_interfaces",
-        "ospfv2",
-        "ospfv3",
-        "static_routes",
-    ]
-
+    # gather_network_resources has no choices: a value can start with "!" to
+    # exclude a resource, and FactsBase of ansible.netcommon rejects any name
+    # that is not in FACT_RESOURCE_SUBSETS.
     argument_spec: ClassVar[dict] = {
         "gather_subset": {"default": ["min"], "type": "list", "elements": "str"},
-        "gather_network_resources": {
-            "choices": choices,
-            "type": "list",
-            "elements": "str",
-        },
+        "gather_network_resources": {"type": "list", "elements": "str"},
     }
