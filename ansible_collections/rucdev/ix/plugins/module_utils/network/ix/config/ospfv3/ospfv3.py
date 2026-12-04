@@ -34,6 +34,11 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
     validate_interface_name,
 )
 
+# IX does not show these values of redistribute in the running-config
+# (verified on IX2215 10.11.18), so a value equal to the default is the same
+# as not setting it. Without this, giving a default would never be idempotent.
+REDISTRIBUTE_DEFAULTS = {"metric": 1, "metric_type": 2, "tag": 0}
+
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
@@ -71,12 +76,17 @@ class Ospfv3(ResourceModule):
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
         self._validate_interface_names()
+        self._validate_redistribute()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
 
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
+
+        # rendered has no device to compare with, so it keeps the defaults
+        if self.state != "rendered":
+            self._drop_redistribute_defaults(wantd)
 
         # if state is deleted, empty out wantd and set haved to wantd
         if self.state == "deleted":
@@ -127,6 +137,7 @@ class Ospfv3(ResourceModule):
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
         self._complex_compare(want=want, have=have)
+        self._redistribute_compare(want=want, have=have)
         self._areas_compare(want, have)
         # want can differ from have with nothing to send (have has the area
         # that IX adds for a network), so the process line is sent only
@@ -171,6 +182,88 @@ class Ospfv3(ResourceModule):
                     self.addcmd(wanting, _parser, negate=False)
             for haveing in hdist.values():
                 self.addcmd(haveing, _parser, negate=True)
+
+    def _validate_redistribute(self) -> None:
+        """Fail the module on redistribute entries that IX cannot hold as given."""
+        for proc in (self.want or {}).get("processes") or []:
+            where = "process {}".format(proc["process_id"])
+            keys = set()
+            for entry in proc.get("redistribute") or []:
+                if not entry:
+                    self._module.fail_json(
+                        msg=f"{where}: a redistribute entry has no protocol; "
+                        "use set: true for a protocol without options",
+                    )
+                if len(entry) != 1:
+                    self._module.fail_json(
+                        msg="{}: a redistribute entry takes one protocol, got {}".format(
+                            where,
+                            ", ".join(sorted(entry)),
+                        ),
+                    )
+                ((protocol, options),) = entry.items()
+                if options.get("set") is False:
+                    self._module.fail_json(
+                        msg=f"{where}: redistribute {protocol} has set: false; "
+                        "remove the entry to stop the redistribution",
+                    )
+                route_map = options.get("route_map")
+                if route_map and route_map != route_map.strip():
+                    self._module.fail_json(
+                        msg=f"{where}: route_map {route_map!r} of redistribute "
+                        f"{protocol} starts or ends with a space, which IX "
+                        "removes; remove the spaces",
+                    )
+                if route_map and route_map != route_map.lower():
+                    self._module.fail_json(
+                        msg=f"{where}: route_map {route_map} of redistribute "
+                        f"{protocol} has uppercase letters, which IX stores in "
+                        "lowercase; write it in lowercase",
+                    )
+                # IX keeps one line per protocol, and one per process ID for
+                # ospf (verified on IX2215 10.11.18)
+                key = self._redistribute_key(protocol, options)
+                if key in keys:
+                    self._module.fail_json(
+                        msg=f"{where}: redistribute {key} is given more than once",
+                    )
+                keys.add(key)
+
+    @staticmethod
+    def _redistribute_key(protocol: str, options: dict) -> str:
+        """Return the key of a redistribute entry: the protocol, with the process ID of ospf."""
+        if protocol == "ospf":
+            return "{} {}".format(protocol, options["process_id"])
+        return protocol
+
+    @staticmethod
+    def _drop_redistribute_defaults(processes: dict) -> None:
+        """Remove the redistribute options that equal the IX defaults.
+
+        The running-config never shows them, so have never has them. Dropping
+        them makes giving a default idempotent, and turns a change back to the
+        default into the line without the option.
+        """
+        for proc in processes.values():
+            for entry in proc.get("redistribute", {}).values():
+                for key, default in REDISTRIBUTE_DEFAULTS.items():
+                    if entry.get(key) == default:
+                        del entry[key]
+
+    def _redistribute_compare(self, want: dict, have: dict) -> None:
+        """Send the redistribute lines that differ, and remove the unwanted ones.
+
+        Sending a line again replaces the whole line, and leaving an option
+        out sets its default (verified on IX2215 10.11.18), so a changed entry
+        needs no "no" first.
+        """
+        wdist = want.get("redistribute", {})
+        hdist = have.get("redistribute", {})
+        for key, wanting in wdist.items():
+            if wanting != hdist.pop(key, None):
+                self.addcmd(wanting, "redistribute", negate=False)
+        for haveing in hdist.values():
+            self.addcmd(haveing, "redistribute", negate=True)
 
     def _areas_compare(self, want: dict, have: dict) -> None:
         wareas = want.get("areas", {})
@@ -238,6 +331,17 @@ class Ospfv3(ResourceModule):
             if proc.get("network"):
                 proc["network"] = {
                     entry["interface"]: entry for entry in proc.get("network", [])
+                }
+            if proc.get("redistribute"):
+                # set only fills an entry without options; the entry itself
+                # stands for the line, so it is left out of the comparison
+                proc["redistribute"] = {
+                    self._redistribute_key(protocol, options): dict(
+                        {k: v for k, v in options.items() if k != "set"},
+                        protocol=protocol,
+                    )
+                    for entry in proc["redistribute"]
+                    for protocol, options in entry.items()
                 }
             if proc.get("passive_interfaces"):
                 proc["passive_interfaces"] = {

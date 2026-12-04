@@ -44,6 +44,33 @@ def _tmplt_ospfv3_originate_default(config_data: dict) -> str | None:
     return None
 
 
+# The options in the order that IX shows them in the running-config
+# (verified on IX2215 10.11.18).
+REDISTRIBUTE_OPTIONS = (
+    ("metric", "metric"),
+    ("metric_type", "metric-type"),
+    ("route_map", "route-map"),
+    ("tag", "tag"),
+)
+
+
+def _tmplt_redistribute(config_data: dict) -> str:
+    command = _tmplt_redistribute_remove(config_data)
+    for option, keyword in REDISTRIBUTE_OPTIONS:
+        if option in config_data:
+            command += f" {keyword} {config_data[option]}"
+    return command
+
+
+def _tmplt_redistribute_remove(config_data: dict) -> str:
+    # IX removes the line by the protocol and its process ID; the other options
+    # may be left out (verified on IX2215 10.11.18).
+    command = "redistribute {protocol}".format(**config_data)
+    if "process_id" in config_data:
+        command += " {process_id}".format(**config_data)
+    return command
+
+
 class Ospfv3Template(IxNetworkTemplate):
     """Parsers and command templates of the ix_ospfv3 module."""
 
@@ -270,6 +297,43 @@ class Ospfv3Template(IxNetworkTemplate):
                     "{{ pid }}": {
                         "passive_interfaces": [
                             "{{ interface }}",
+                        ],
+                    },
+                },
+            },
+        },
+        {
+            "name": "redistribute",
+            "getval": re.compile(
+                r"""
+                \s+redistribute
+                \s(?P<protocol>connected|ospf|rip|static)
+                (\s(?P<process_id>\d+))?
+                (\smetric\s(?P<metric>\d+))?
+                (\smetric-type\s(?P<metric_type>\d))?
+                (\sroute-map\s(?P<route_map>\S+))?
+                (\stag\s(?P<tag>\d+))?
+                $""",
+                re.VERBOSE,
+            ),
+            "setval": _tmplt_redistribute,
+            "remval": _tmplt_redistribute_remove,
+            "result": {
+                "processes": {
+                    "{{ pid }}": {
+                        "redistribute": [
+                            {
+                                "{{ protocol }}": {
+                                    "process_id": "{{ process_id }}",
+                                    "set": "{{ True if process_id is undefined and metric is undefined"
+                                    " and metric_type is undefined and route_map is undefined"
+                                    " and tag is undefined }}",
+                                    "metric": "{{ metric }}",
+                                    "metric_type": "{{ metric_type }}",
+                                    "route_map": "{{ route_map }}",
+                                    "tag": "{{ tag }}",
+                                },
+                            },
                         ],
                     },
                 },

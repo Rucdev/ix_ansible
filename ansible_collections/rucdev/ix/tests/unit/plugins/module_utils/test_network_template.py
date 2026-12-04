@@ -150,6 +150,11 @@ CONFIGS = {
           area 2 stub
           originate-default metric 5 metric-type 1 route-map rm1 tag 7
           passive-interface GigaEthernet2.0
+          redistribute connected route-map rm1
+          redistribute static metric 10 metric-type 1 route-map rm2 tag 5
+          redistribute rip
+          redistribute ospf 2 metric 20
+          redistribute ospf 3
           timers delay 3 hold 7
         !
         ipv6 router ospf 100
