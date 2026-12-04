@@ -124,6 +124,10 @@ CONFIGS = {
           nssa-range 10.96.0.0/16 not-advertise tag 100
           originate-default always metric 5 metric-type 1 route-map rm1
           passive-interface GigaEthernet2.0
+          redistribute connected route-map rm1
+          redistribute static
+          redistribute bgp 65001 metric 7 metric-type 1 route-map r3 tag 4294967295
+          redistribute rip metric 3
           rib max-entries 1000
           timers delay 3 hold 7
         !

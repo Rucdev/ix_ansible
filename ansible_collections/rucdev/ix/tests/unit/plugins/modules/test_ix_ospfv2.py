@@ -7,6 +7,7 @@
 """Unit tests of the ix_ospfv2 module."""
 
 from textwrap import dedent
+from typing import ClassVar
 from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospfv2
@@ -944,3 +945,239 @@ class TestIxOspfv2Module(TestIxModule):
                     {"config": {"processes": [process]}, "state": "merged"},
                 )
                 self.execute_module(changed=False, commands=[])
+
+    # As shown by IX2215 10.11.18, which lowercases route-map names and leaves
+    # out the defaults (metric 1, metric-type 2, tag 0).
+    REDISTRIBUTE_CONFIG = dedent("""\
+        ip router ospf 1
+          redistribute connected route-map rm1
+          redistribute static
+          redistribute bgp 65001 metric 7 metric-type 1 route-map r3 tag 4294967295
+          redistribute rip metric 3
+        !
+        """)
+
+    REDISTRIBUTE_FACTS: ClassVar[list] = [
+        {"connected": {"route_map": "rm1"}},
+        {"static": {"set": True}},
+        {
+            "bgp": {
+                "as_number": 65001,
+                "metric": 7,
+                "metric_type": 1,
+                "route_map": "r3",
+                "tag": 4294967295,
+            },
+        },
+        {"rip": {"metric": 3}},
+    ]
+
+    def _set_redistribute(self, redistribute: list, state: str) -> None:
+        set_module_args(
+            {
+                "config": {
+                    "processes": [{"process_id": 1, "redistribute": redistribute}],
+                },
+                "state": state,
+            },
+        )
+
+    def test_ix_ospfv2_redistribute_parsed(self) -> None:
+        """Parsed reads each redistribute line, with set for a line without options."""
+        set_module_args(
+            {"running_config": self.REDISTRIBUTE_CONFIG, "state": "parsed"},
+        )
+        result = self.execute_module(changed=False)
+        assert result["parsed"]["processes"][0]["redistribute"] == (
+            self.REDISTRIBUTE_FACTS
+        )
+
+    def test_ix_ospfv2_redistribute_gathered(self) -> None:
+        """Gathered reads the redistribute lines of the device."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["redistribute"] == (
+            self.REDISTRIBUTE_FACTS
+        )
+
+    def test_ix_ospfv2_redistribute_gathered_idempotent(self) -> None:
+        """Merged and replaced with the gathered entries change nothing."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            self._set_redistribute(self.REDISTRIBUTE_FACTS, state)
+            self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_redistribute_merged(self) -> None:
+        """Merged sends a changed line whole, keeping its other options."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        self._set_redistribute(
+            [
+                {"connected": {"metric": 10}},
+                {"bgp": {"as_number": 65001, "tag": 5}},
+            ],
+            "merged",
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ip router ospf 1",
+                "redistribute connected metric 10 route-map rm1",
+                "redistribute bgp 65001 metric 7 metric-type 1 route-map r3 tag 5",
+            ],
+            sort=False,
+        )
+
+    def test_ix_ospfv2_redistribute_merged_bgp_new_as(self) -> None:
+        """Merged with another AS number of bgp replaces the line without its old options."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        self._set_redistribute([{"bgp": {"as_number": 65002, "metric": 9}}], "merged")
+        self.execute_module(
+            changed=True,
+            commands=["ip router ospf 1", "redistribute bgp 65002 metric 9"],
+            sort=False,
+        )
+
+    def test_ix_ospfv2_redistribute_merged_set_keeps_options(self) -> None:
+        """Merged with set: true on a protocol with options changes nothing."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        self._set_redistribute([{"rip": {"set": True}}], "merged")
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_redistribute_merged_defaults_idempotent(self) -> None:
+        """A value equal to the IX default is the same as not setting it."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        self._set_redistribute(
+            [{"static": {"metric": 1, "metric_type": 2, "tag": 0}}],
+            "merged",
+        )
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_redistribute_merged_back_to_default(self) -> None:
+        """Merged with the default sends the line without the option."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        self._set_redistribute([{"rip": {"metric": 1}}], "merged")
+        self.execute_module(
+            changed=True,
+            commands=["ip router ospf 1", "redistribute rip"],
+            sort=False,
+        )
+
+    def test_ix_ospfv2_redistribute_replaced(self) -> None:
+        """Replaced sends the wanted lines whole and removes the other protocols."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        self._set_redistribute(
+            [
+                {"static": {"set": True, "metric": 20}},
+                {"bgp": {"as_number": 65001}},
+            ],
+            "replaced",
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ip router ospf 1",
+                "redistribute static metric 20",
+                "redistribute bgp 65001",
+                "no redistribute connected",
+                "no redistribute rip",
+            ],
+            sort=False,
+        )
+
+    def test_ix_ospfv2_redistribute_overridden(self) -> None:
+        """Overridden removes the protocols that are not wanted, with the AS number of bgp."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        self._set_redistribute([{"static": {"set": True}}], "overridden")
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ip router ospf 1",
+                "no redistribute connected",
+                "no redistribute bgp 65001",
+                "no redistribute rip",
+            ],
+            sort=False,
+        )
+
+    def test_ix_ospfv2_redistribute_replaced_without_key(self) -> None:
+        """Replaced without redistribute removes the redistribution, which was not read before."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        for state in ("replaced", "overridden"):
+            set_module_args(
+                {"config": {"processes": [{"process_id": 1}]}, "state": state},
+            )
+            self.execute_module(
+                changed=True,
+                commands=[
+                    "ip router ospf 1",
+                    "no redistribute connected",
+                    "no redistribute static",
+                    "no redistribute bgp 65001",
+                    "no redistribute rip",
+                ],
+                sort=False,
+            )
+
+    def test_ix_ospfv2_redistribute_deleted(self) -> None:
+        """Deleted removes the redistribution with the process."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        set_module_args(
+            {"config": {"processes": [{"process_id": 1}]}, "state": "deleted"},
+        )
+        self.execute_module(changed=True, commands=["no ip router ospf 1"])
+
+    def test_ix_ospfv2_redistribute_rendered_keeps_defaults(self) -> None:
+        """Rendered writes the options as given, the defaults included."""
+        self._set_redistribute(
+            [
+                {"static": {"set": True}},
+                {"connected": {"metric": 1, "tag": 5}},
+                {"bgp": {"as_number": 65000, "route_map": "rm1"}},
+            ],
+            "rendered",
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "ip router ospf 1",
+            "redistribute static",
+            "redistribute connected metric 1 tag 5",
+            "redistribute bgp 65000 route-map rm1",
+        ]
+
+    def test_ix_ospfv2_redistribute_numeric_route_map(self) -> None:
+        """A route-map name of digits, which IX takes, is read and compared as a string."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 1
+              redistribute static route-map 10
+            !
+            """)
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["redistribute"] == [
+            {"static": {"route_map": "10"}},
+        ]
+        for route_map in ("10", 10):
+            self._set_redistribute([{"static": {"route_map": route_map}}], "merged")
+            self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_redistribute_rejects(self) -> None:
+        """Entries that IX cannot hold as given fail the module in every state that takes config."""
+        cases = [
+            ([{"connected": {"route_map": "RM1"}}], "uppercase"),
+            ([{"connected": {"route_map": "rm1 "}}], "starts or ends with a space"),
+            ([{"static": {"route_map": " rm1"}}], "starts or ends with a space"),
+            ([{"static": {"set": False}}], "set: false"),
+            ([{"static": {"set": True}, "rip": {"set": True}}], "takes one protocol"),
+            ([{"static": {}}], "set: true"),
+            ([{"static": {"set": True}}, {"static": {"metric": 5}}], "more than once"),
+            ([{"bgp": {"metric": 5}}], "as_number"),
+            ([{"static": {"metric_type": 3}}], "metric_type"),
+            ([{"ospf": {"process_id": 2}}], "ospf"),
+        ]
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        for redistribute, message in cases:
+            for state in ("merged", "replaced", "overridden", "rendered"):
+                self._set_redistribute(redistribute, state)
+                result = self.execute_module(failed=True)
+                assert message in result["msg"], (redistribute, state, result)
