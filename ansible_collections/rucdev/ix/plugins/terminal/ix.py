@@ -30,6 +30,9 @@ class TerminalModule(TerminalBase):
     terminal_stderr_re: ClassVar[list] = [
         re.compile(rb"% .* Invalid command\."),
         re.compile(rb"% .* -- Ambiguous command."),
+        # Also matches the form with the range, such as "Out of range 1 to 30."
+        re.compile(rb"% .* -- Out of range"),
+        re.compile(rb"% .* -- String too long\."),
         re.compile(rb"% Expects a subcommand or item selection."),
         re.compile(rb"% Another OSPF process is already running."),
         re.compile(rb"% This network is already registered."),
