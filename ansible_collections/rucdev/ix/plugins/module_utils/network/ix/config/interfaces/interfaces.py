@@ -59,6 +59,7 @@ class Interfaces(ResourceModule):
 
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
+        self.validate_descriptions()
         wantd = {entry["name"]: entry for entry in self.want}
         haved = {entry["name"]: entry for entry in self.have}
 
@@ -86,6 +87,19 @@ class Interfaces(ResourceModule):
         else:
             for k, want in wantd.items():
                 self._compare(want=want, have=haved.pop(k, {}))
+
+    def validate_descriptions(self) -> None:
+        """Fail the module if a description in want starts with a space.
+
+        IX removes the leading spaces of a description (verified on IX2215
+        10.11.18), so the running-config never matches such a description and
+        the module would send it again on every run.
+        """
+        for want in self.want:
+            if want.get("description", "").startswith(" "):
+                self._module.fail_json(
+                    msg=f"description of {want['name']} starts with a space, which IX removes; remove the leading spaces",
+                )
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
