@@ -38,6 +38,7 @@ class DeviceArgs:
                 "keepalive": {
                     "type": "dict",
                     "options": {
+                        "enabled": {"type": "bool"},
                         "down_notification_time": {"type": "int"},
                         "down_notification_count": {"type": "int"},
                     },
