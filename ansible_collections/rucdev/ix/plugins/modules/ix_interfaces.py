@@ -53,6 +53,8 @@ options:
       description:
         description:
         - Interface description.
+        - It must not start with a space. IX removes the leading spaces, so the
+          running-config would never match it. Trailing spaces are kept.
         type: str
       enabled:
         description:

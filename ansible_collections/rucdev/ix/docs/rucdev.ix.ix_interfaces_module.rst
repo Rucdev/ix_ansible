@@ -63,6 +63,7 @@ Parameters
                 </td>
                 <td>
                         <div>Interface description.</div>
+                        <div>It must not start with a space. IX removes the leading spaces, so the running-config would never match it. Trailing spaces are kept.</div>
                 </td>
             </tr>
             <tr>
