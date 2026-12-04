@@ -5,10 +5,10 @@ version: 0.2.0
 readme: README.md
 authors:
   - Yushi Takeda (@rucdev)
-  - Chihiro Nakayama(@nakayumc0278)
-description: Ansible collection for NEC IX series
+  - Chihiro Nakayama (@nakayumc0278)
+description: Ansible collection for NEC UNIVERGE IX series routers
 license_file: LICENSE
-tags: [nec, ix, networking]
+tags: [nec, ix, univerge, router, networking]
 dependencies:
   "ansible.netcommon": ">=7.1.0"
 repository: https://github.com/Rucdev/ix_ansible.git

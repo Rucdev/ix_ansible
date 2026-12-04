@@ -1,6 +1,79 @@
 # Ansible Collection - rucdev.ix
 
-Documentation for the collection.
+The `rucdev.ix` collection provides modules and plugins to automate
+NEC UNIVERGE IX series routers over SSH (CLI).
+It includes `ix_command` and `ix_config` for running commands and pushing
+configuration lines, `ix_facts` for gathering facts, and resource modules
+(`ix_interfaces`, `ix_l3_interfaces`, `ix_ospfv2`, `ix_static_routes`, ...)
+that manage parts of the configuration declaratively.
+
+## Installation
+
+Install the collection from Ansible Galaxy:
+
+```bash
+ansible-galaxy collection install rucdev.ix
+```
+
+Or list it in a `requirements.yml` file:
+
+```yaml
+collections:
+  - name: rucdev.ix
+```
+
+## Requirements
+
+- `ansible.netcommon` >= 7.1.0 (installed automatically as a dependency)
+
+## Using this collection
+
+Connect with `ansible.netcommon.network_cli` and set `ansible_network_os`
+to `rucdev.ix.ix`:
+
+```yaml
+# inventory.yml
+all:
+  hosts:
+    ix01:
+      ansible_host: 192.0.2.1
+      ansible_user: admin
+      ansible_password: "{{ vault_ix_password }}"
+      ansible_connection: ansible.netcommon.network_cli
+      ansible_network_os: rucdev.ix.ix
+```
+
+```yaml
+# playbook.yml
+- name: Show the IX version
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Run show version
+      rucdev.ix.ix_command:
+        commands:
+          - show version
+      register: result
+
+    - name: Print the output
+      ansible.builtin.debug:
+        var: result.stdout_lines
+```
+
+See the module documentation linked below for each module's options and examples.
+
+## Tested devices
+
+The modules have been tested against the following devices.
+The `notes` section of each module lists the exact model and firmware it was tested with.
+
+- NEC IX2215 (firmware 10.10, 10.11)
+- NEC IX2105 (firmware 10.2)
+
+## Reporting issues
+
+Please report bugs and feature requests on
+[GitHub Issues](https://github.com/Rucdev/ix_ansible/issues).
 
 <!--start requires_ansible-->
 ## Ansible version compatibility
