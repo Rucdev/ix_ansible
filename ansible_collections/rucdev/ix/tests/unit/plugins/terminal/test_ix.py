@@ -56,6 +56,12 @@ REJECTED = {
     "out_of_range_with_range": (
         b"keepalive 31 1\r\n% 31  -- Out of range 1 to 30.\r\nIX2(config-GigaEthernet1)# "
     ),
+    # "no redistribute bgp" with an AS number that the line does not have
+    "invalid_as_number": (
+        b"no redistribute bgp 65002\r\n% Invalid autonomous system number.\r\n"
+        b"IX3(config-ospfv2-99)# "
+    ),
+    "invalid_number": b"redistribute bgp -1\r\n% -1  -- Invalid number.\r\nIX3(config-ospfv2-99)# ",
     "string_too_long": (
         b"cription "
         + b"x" * 38
@@ -101,6 +107,9 @@ ACCEPTED = {
         b"device GigaEthernet1\r\n  keepalive 10 5\r\n!\r\ndevice GigaEthernet2\r\n!\r\n"
         b"device BRI0\r\n  isdn switch-type hsd128k\r\n!\r\n"
         b"device USB0\r\n  shutdown\r\nIX2(config)# "
+    ),
+    "redistribute_bgp": (
+        b"redistribute bgp 65001 metric 7 route-map r3\r\nIX3(config-ospfv2-99)# "
     ),
 }
 
