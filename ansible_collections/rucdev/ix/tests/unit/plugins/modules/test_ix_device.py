@@ -58,6 +58,33 @@ PARSED = [
     {"name": "USB0"},
 ]
 
+# Speeds that only IX2310 (2500, 5000 and 10000) and IX3315 (10000) accept,
+# per "speed" in the 10.11 Command Reference. The device names follow the
+# IX2310 interfaces GigaEthernet0.0 to GigaEthernet3.0 in the appendix of the
+# 10.11 Function Description. Built from the manuals, not taken from a device:
+# these models were not available for testing.
+MULTIGIG_CONFIG = dedent("""\
+    device GigaEthernet0
+      speed 10000
+    !
+    device GigaEthernet1
+      duplex full
+    !
+    device GigaEthernet2
+      speed 2500
+    !
+    device GigaEthernet3
+      speed 5000
+    !
+    """)
+
+MULTIGIG_PARSED = [
+    {"name": "GigaEthernet0", "speed": "10000"},
+    {"name": "GigaEthernet1", "duplex": "full"},
+    {"name": "GigaEthernet2", "speed": "2500"},
+    {"name": "GigaEthernet3", "speed": "5000"},
+]
+
 # Removing every explicit setting of GigaEthernet2 in RUNNING_CONFIG.
 GE2_REMOVED = [
     "device GigaEthernet2",
@@ -358,6 +385,118 @@ class TestIxDeviceModule(TestIxModule):
             {"config": [{"name": "GigaEthernet2", "speed": "100"}], "state": "merged"},
         )
         self.execute_module(changed=False, commands=[])
+
+    def test_ix_device_multigig_gathered(self) -> None:
+        """Gathered reads the 2500, 5000 and 10000 speeds instead of failing."""
+        self.get_data.return_value = MULTIGIG_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"] == MULTIGIG_PARSED
+
+    def test_ix_device_multigig_merged_other_device(self) -> None:
+        """A device at 10000 does not make merged on another device fail."""
+        self.get_data.return_value = MULTIGIG_CONFIG
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet1", "duplex": "half"}],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet1", "duplex half"],
+            sort=False,
+        )
+
+    def test_ix_device_multigig_merged(self) -> None:
+        """Merged sets the new speeds and is idempotent with them."""
+        self.get_data.return_value = MULTIGIG_CONFIG
+        set_module_args(
+            {
+                "config": [
+                    {"name": "GigaEthernet0", "speed": "5000"},
+                    {"name": "GigaEthernet1", "speed": "10000"},
+                    {"name": "GigaEthernet2", "speed": "2500"},
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "device GigaEthernet0",
+                "speed 5000",
+                "device GigaEthernet1",
+                "speed 10000",
+            ],
+            sort=False,
+        )
+
+        set_module_args({"config": MULTIGIG_PARSED, "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_device_multigig_rendered(self) -> None:
+        """Rendered accepts the new speeds."""
+        set_module_args(
+            {
+                "config": [
+                    {"name": "GigaEthernet0", "speed": "10000"},
+                    {"name": "GigaEthernet2", "speed": "2500"},
+                    {"name": "GigaEthernet3", "speed": "5000"},
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "device GigaEthernet0",
+            "speed 10000",
+            "device GigaEthernet2",
+            "speed 2500",
+            "device GigaEthernet3",
+            "speed 5000",
+        ]
+
+    def test_ix_device_multigig_removed(self) -> None:
+        """Replaced, overridden and deleted negate the new speeds."""
+        self.get_data.return_value = MULTIGIG_CONFIG
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet0", "speed": "auto"}],
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet0", "no speed 10000"],
+            sort=False,
+        )
+
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet1", "duplex": "full"}],
+                "state": "overridden",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "device GigaEthernet0",
+                "no speed 10000",
+                "device GigaEthernet2",
+                "no speed 2500",
+                "device GigaEthernet3",
+                "no speed 5000",
+            ],
+            sort=False,
+        )
+
+        set_module_args({"config": [{"name": "GigaEthernet3"}], "state": "deleted"})
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet3", "no speed 5000"],
+            sort=False,
+        )
 
     def test_ix_device_replaced(self) -> None:
         """Replaced removes the settings that are not given.

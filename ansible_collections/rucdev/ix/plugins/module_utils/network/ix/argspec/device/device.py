@@ -63,7 +63,10 @@ class DeviceArgs:
                         },
                     },
                 },
-                "speed": {"choices": ["10", "100", "1000", "auto"], "type": "str"},
+                "speed": {
+                    "choices": ["10", "100", "1000", "2500", "5000", "10000", "auto"],
+                    "type": "str",
+                },
             },
         },
         "running_config": {"type": "str"},

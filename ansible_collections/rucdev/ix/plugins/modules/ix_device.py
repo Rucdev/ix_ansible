@@ -150,11 +150,16 @@ options:
       speed:
         description:
           - The speed of the device.
+          - C(2500) and C(5000) are for IX2310 only, and C(10000) is for IX3315 and
+            IX2310 only. Other models reject them, and the module fails.
         type: str
         choices:
           - "10"
           - "100"
           - "1000"
+          - "2500"
+          - "5000"
+          - "10000"
           - auto
   running_config:
     description:
