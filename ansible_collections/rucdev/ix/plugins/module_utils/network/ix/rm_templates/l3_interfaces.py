@@ -56,9 +56,12 @@ class L3InterfacesTemplate(NetworkTemplate):
         },
         {
             "name": "ipv4.address",
+            # Only the form with an address. "ip address" also takes dhcp,
+            # ipcp, map-e and v6pv instead of an address (CRM 10.11 p159);
+            # those lines are left unread.
             "getval": re.compile(
                 r"""\s+ip\saddress
-                    (\s(?P<ipv4>\S+))
+                    (\s(?P<ipv4>\d+\.\d+\.\d+\.\d+/\d+))
                     (\s(?P<secondary>secondary))?
                     $""",
                 re.VERBOSE,
@@ -78,9 +81,12 @@ class L3InterfacesTemplate(NetworkTemplate):
         },
         {
             "name": "ipv6.address",
+            # Only the form with an address, which has a colon. The other form
+            # of "ipv6 address" is autoconfig (CRM 10.11 p210), which the
+            # ipv6.autoconfig parser reads.
             "getval": re.compile(
                 r"""\s+ipv6\saddress
-                    (\s(?P<ipv6>\S+))
+                    (\s(?P<ipv6>\S*:\S*/\d+))
                     (\s(?P<anycast>anycast))?
                     (\s(?P<eui>eui-64))?
                     $""",
