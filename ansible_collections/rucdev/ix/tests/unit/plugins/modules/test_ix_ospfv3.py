@@ -386,6 +386,19 @@ class TestIxOspfv3Module(TestIxModule):
         """Return a config with process 99 and the given options."""
         return {"processes": [{"process_id": 99, **options}]}
 
+    def _execute_with_warnings(self, **kwargs: object) -> list:
+        """Run execute_module and return the warnings of the module.
+
+        ansible.netcommon 8 emits the warnings of a resource module through
+        module.warn() and drops them from the result; older versions return
+        them in the result.
+        """
+        with patch("ansible.module_utils.basic.AnsibleModule.warn") as warn:
+            result = self.execute_module(**kwargs)
+        warnings = list(result.get("warnings", []))
+        warnings += [call.args[0] for call in warn.call_args_list]
+        return warnings
+
     def test_ix_ospfv3_replaced_keeps_router_id(self) -> None:
         """Replaced keeps a router-id that is not given and warns (#145)."""
         self.execute_show_command.return_value = dedent("""\
@@ -401,7 +414,7 @@ class TestIxOspfv3Module(TestIxModule):
                         "state": state,
                     },
                 )
-                result = self.execute_module(
+                warnings = self._execute_with_warnings(
                     changed=True,
                     commands=[
                         "ipv6 router ospf 99",
@@ -409,9 +422,8 @@ class TestIxOspfv3Module(TestIxModule):
                     ],
                 )
                 assert any(
-                    "process 99: router-id 10.255.0.1 is kept" in w
-                    for w in result["warnings"]
-                ), result["warnings"]
+                    "process 99: router-id 10.255.0.1 is kept" in w for w in warnings
+                ), warnings
 
     def test_ix_ospfv3_replaced_keeps_router_id_idempotent(self) -> None:
         """Replaced without router_id changes nothing on the second run (#145)."""
@@ -427,8 +439,8 @@ class TestIxOspfv3Module(TestIxModule):
                 "state": "replaced",
             },
         )
-        result = self.execute_module(changed=False, commands=[])
-        assert len(result["warnings"]) == 1, result["warnings"]
+        warnings = self._execute_with_warnings(changed=False, commands=[])
+        assert len(warnings) == 1, warnings
 
     def test_ix_ospfv3_replaced_changes_router_id(self) -> None:
         """Replaced sets another router-id without removing the old one."""
@@ -440,11 +452,11 @@ class TestIxOspfv3Module(TestIxModule):
         set_module_args(
             {"config": self._process(router_id="10.255.0.2"), "state": "replaced"},
         )
-        result = self.execute_module(
+        warnings = self._execute_with_warnings(
             changed=True,
             commands=["ipv6 router ospf 99", "router-id 10.255.0.2"],
         )
-        assert not result["warnings"]
+        assert not warnings
 
     def test_ix_ospfv3_replaced_removes_area(self) -> None:
         """Replaced removes an area with "no area N" only (#146)."""
