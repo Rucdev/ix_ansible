@@ -109,8 +109,9 @@ class TestIxL3InterfacesModule(TestIxModule):
     def test_ix_l3_interfaces_ipv4_removal_order(self) -> None:
         """IPv4 addresses are removed so that IX keeps what want has and rejects nothing.
 
-        IX replaces the primary when another one is set, and removes the
-        secondaries with the primary (verified on IX2215 10.11.18).
+        IX replaces the primary when another one is set, removes the
+        secondaries with the primary, and finds an address by its IP address
+        alone, whatever the prefix length (verified on IX2215 10.11.18).
         """
         two = dedent("""\
             interface BRI0.0
@@ -123,6 +124,12 @@ class TestIxL3InterfacesModule(TestIxModule):
               ip address 10.99.0.1/30
               ip address 10.99.0.5/30 secondary
               ip address 10.99.0.9/30 secondary
+            !
+            """)
+        prefix_length = dedent("""\
+            interface BRI0.0
+              ip address 10.99.0.9/30
+              ip address 10.99.0.1/29 secondary
             !
             """)
         for running_config, args, commands in (
@@ -206,6 +213,36 @@ class TestIxL3InterfacesModule(TestIxModule):
                     "interface Loopback0.0",
                     "ip address 192.0.2.1/32",
                 ],
+            ),
+            # only the prefix length of a secondary changes: IX replaces it,
+            # and "no ip address 10.99.0.1/29" would remove the new one
+            (
+                prefix_length,
+                {
+                    "config": [
+                        {
+                            "name": "BRI0.0",
+                            "ipv4": [
+                                {"address": "10.99.0.9/30"},
+                                {"address": "10.99.0.1/30", "secondary": True},
+                            ],
+                        },
+                    ],
+                    "state": "replaced",
+                },
+                ["interface BRI0.0", "ip address 10.99.0.1/30 secondary"],
+            ),
+            # a secondary becomes the primary with another prefix length: IX
+            # rejects "no ip address 10.99.0.1/29 secondary" for the primary
+            (
+                prefix_length,
+                {
+                    "config": [
+                        {"name": "BRI0.0", "ipv4": [{"address": "10.99.0.1/30"}]},
+                    ],
+                    "state": "replaced",
+                },
+                ["interface BRI0.0", "ip address 10.99.0.1/30"],
             ),
         ):
             with self.subTest(args=args):
