@@ -186,7 +186,7 @@ class Ospfv2Template(NetworkTemplate):
                 \s+area
                 (\s(?P<area_id>\S+))
                 (\srange\s(?P<address>\S+))
-                (\s(?P<not_advertise>not-advertise))?
+                (\s(?:advertise|(?P<not_advertise>not-advertise)))?
                 $""",
                 re.VERBOSE,
             ),
@@ -229,8 +229,8 @@ class Ospfv2Template(NetworkTemplate):
                             "{{ area_id }}": {
                                 "area_id": "{{ area_id }}",
                                 "stub": {
-                                    "set": "{{ True if stub is defined and no_sum is undefined }}",
-                                    "no_summary": "{{ no_sum is defined }}",
+                                    "set": "{{ True if stub is defined }}",
+                                    "no_summary": "{{ True if no_sum is defined }}",
                                 },
                             },
                         },
