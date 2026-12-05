@@ -8,7 +8,7 @@ rucdev.ix.ix_device
 **Resource module to configure physical devices (device blocks).**
 
 
-Version added: 0.2.0
+Version added: 1.1.0
 
 .. contents::
    :local:
@@ -70,6 +70,7 @@ Parameters
                 </td>
                 <td>
                         <div>The duplex mode of the device.</div>
+                        <div><code>half</code> cannot be used with <em>speed=1000</em>. The module fails if the <em>speed</em> or <em>duplex</em> given would leave the device with both (with <em>state=merged</em>, counting the value already on the device). IX accepts them but warns that the combination is not supported, and keeps running at 1000 full.</div>
                 </td>
             </tr>
             <tr>
@@ -330,6 +331,7 @@ Parameters
                 <td>
                         <div>The speed of the device.</div>
                         <div><code>2500</code> and <code>5000</code> are for IX2310 only, and <code>10000</code> is for IX3315 and IX2310 only. Other models reject them, and the module fails.</div>
+                        <div><code>1000</code> cannot be used with <em>duplex=half</em>; see <em>duplex</em>.</div>
                 </td>
             </tr>
 
