@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
 # "no keepalive" disables keepalive on IX. Sending the IX defaults instead
-# removes the keepalive line from the running-config.
+# removes the keepalive line, "no keepalive" included, from the running-config.
 KEEPALIVE_DEFAULT = "keepalive 4 3"
 
 # IX accepts these values but never shows them in the running-config
@@ -87,12 +87,20 @@ class Device(ResourceModule):
 
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
+        self.validate_keepalive()
         wantd = {entry["name"]: entry for entry in self.want}
         haved = {entry["name"]: entry for entry in self.have}
 
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":
-            wantd = dict_merge(haved, wantd)
+            merged = dict_merge(haved, wantd)
+            for k, want in wantd.items():
+                if "keepalive" in want:
+                    merged[k]["keepalive"] = self._merge_keepalive(
+                        haved.get(k, {}).get("keepalive"),
+                        want["keepalive"],
+                    )
+            wantd = merged
 
         # rendered has no device to compare with, so it keeps the defaults
         if self.state != "rendered":
@@ -112,6 +120,35 @@ class Device(ResourceModule):
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
 
+    def validate_keepalive(self) -> None:
+        """Fail the module if a keepalive in want is disabled and has times.
+
+        IX has either "no keepalive" or "keepalive TIME COUNT", never both.
+        """
+        for want in self.want:
+            keepalive = want.get("keepalive", {})
+            if (
+                keepalive.get("enabled") is False
+                and "down_notification_time" in keepalive
+            ):
+                self._module.fail_json(
+                    msg=f"keepalive of {want['name']} cannot have down_notification_time and down_notification_count when enabled is false",
+                )
+
+    @staticmethod
+    def _merge_keepalive(have_ka: dict | None, want_ka: dict) -> dict:
+        """Return the keepalive that merged leaves.
+
+        IX has one keepalive line, so times or enabled false in want replace
+        the keepalive of have. enabled true alone keeps the times of have,
+        unless keepalive is disabled there.
+        """
+        if want_ka.get("enabled") is False or "down_notification_time" in want_ka:
+            return want_ka
+        if have_ka and have_ka.get("enabled") is not False:
+            return have_ka
+        return want_ka
+
     def _drop_defaults(self, want: dict) -> dict:
         """Return want without the values that equal the IX defaults.
 
@@ -119,8 +156,16 @@ class Device(ResourceModule):
         mdix is not handled here; see SFLOW_DEFAULTS.
         Dropping them from want turns a change back to the default into the
         "no" command, and makes giving the default idempotent.
+        keepalive enabled true is the default as well, so only its times
+        are kept.
         """
         want = deepcopy(want)
+        keepalive = want.get("keepalive")
+        if keepalive and keepalive.get("enabled"):
+            del keepalive["enabled"]
+            if not keepalive:
+                del want["keepalive"]
+
         for key, default in DEFAULTS.items():
             if want.get(key) == default:
                 del want[key]
@@ -147,16 +192,24 @@ class Device(ResourceModule):
             )
 
     def _compare_keepalive(self, want: dict, have: dict) -> None:
-        """Set keepalive, or set the IX defaults when removing it.
+        """Set or disable keepalive, or set the IX defaults when removing it.
 
-        "no keepalive" disables keepalive on IX, so it is never sent.
+        "no keepalive" disables keepalive on IX, so it is sent only for
+        enabled false. Removing a keepalive, disabled or not, sends the IX
+        defaults.
         """
         want_ka = want.get("keepalive")
         have_ka = have.get("keepalive")
         if want_ka == have_ka:
             return
         if want_ka:
-            self.addcmd(want, "keepalive", negate=False)
+            if want_ka.get("enabled") is False:
+                self.addcmd(want, "no_keepalive", negate=False)
+            elif "down_notification_time" in want_ka:
+                self.addcmd(want, "keepalive", negate=False)
+            else:
+                # enabled true alone, which only rendered keeps
+                self.commands.append(KEEPALIVE_DEFAULT)
         elif have_ka:
             self.commands.append(KEEPALIVE_DEFAULT)
 

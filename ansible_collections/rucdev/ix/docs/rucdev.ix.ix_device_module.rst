@@ -123,6 +123,30 @@ Parameters
                         <div>The notification time of the keepalive.</div>
                 </td>
             </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>enabled</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">boolean</span>
+                    </div>
+                </td>
+                <td>
+                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
+                                    <li>no</li>
+                                    <li>yes</li>
+                        </ul>
+                </td>
+                <td>
+                        <div>Whether keepalive is enabled. <code>false</code> sends <code>no keepalive</code>, which disables keepalive. On Ethernet, IX then keeps the link up.</div>
+                        <div><code>false</code> cannot be given together with <code>down_notification_time</code> and <code>down_notification_count</code>.</div>
+                        <div><code>true</code> without the times means the IX defaults. With <em>merged</em>, it keeps the configured times.</div>
+                        <div>The running-config shows only <code>no keepalive</code>, so <em>gathered</em> and <em>parsed</em> report <code>enabled</code> only when it is <code>false</code>.</div>
+                </td>
+            </tr>
 
             <tr>
                     <td class="elbow-placeholder"></td>
@@ -360,7 +384,7 @@ Notes
    - Settings that are not shown in the running-config are not reported, so ``deleted`` and ``overridden`` only negate settings that are explicitly configured.
    - IX never shows default values in the running-config, so a value equal to the default (``speed auto``, ``duplex auto``, ``keepalive 4 3`` and ``sflow max-header-size 128``) is treated as not set. Giving one is idempotent, and changing a setting back to its default sends the ``no`` command instead. ``rendered`` keeps the defaults as given.
    - ``mdix`` is not treated this way, because its default depends on the model and the device. Giving the default ``mdix`` of a device where it is not configured sends the command and reports a change every time. To keep the default, leave ``mdix`` out (use ``replaced`` or ``deleted`` to remove a configured value).
-   - Removing ``keepalive`` sends ``keepalive 4 3`` (the IX defaults) instead of ``no keepalive``, because ``no keepalive`` disables keepalive.
+   - Removing ``keepalive`` sends ``keepalive 4 3`` (the IX defaults) instead of ``no keepalive``, because ``no keepalive`` disables keepalive. This also clears a ``no keepalive`` on the device. To disable keepalive, set ``enabled`` of ``keepalive`` to ``false``.
    - IX does not accept ``no device``, so there is no ``purged`` state.
 
 
@@ -384,6 +408,18 @@ Examples
     # - device GigaEthernet2
     # - duplex full
     # - speed 100
+
+    - name: Disable keepalive of GigaEthernet1
+      rucdev.ix.ix_device:
+        config:
+          - name: GigaEthernet1
+            keepalive:
+              enabled: false
+        state: merged
+
+    # Commands sent:
+    # - device GigaEthernet1
+    # - no keepalive
 
     # Using replaced
 

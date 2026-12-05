@@ -88,6 +88,22 @@ class DeviceTemplate(NetworkTemplate):
             },
         },
         {
+            "name": "no_keepalive",
+            "getval": re.compile(
+                r"""
+                ^\s+no\skeepalive$""",
+                re.VERBOSE,
+            ),
+            "setval": "no keepalive",
+            "result": {
+                "{{ name }}": {
+                    "keepalive": {
+                        "enabled": False,
+                    },
+                },
+            },
+        },
+        {
             "name": "mdix",
             "getval": re.compile(
                 r"""

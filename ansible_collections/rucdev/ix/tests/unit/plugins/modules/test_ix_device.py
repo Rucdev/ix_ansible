@@ -69,6 +69,23 @@ GE2_REMOVED = [
 ]
 
 
+# "no keepalive" as IX2215 (10.11.18) shows it, on a device that is not a
+# switch (GigaEthernet1) and on one that is (GigaEthernet2).
+KEEPALIVE_DISABLED_CONFIG = dedent("""\
+    device GigaEthernet1
+      no keepalive
+    !
+    device GigaEthernet2
+      no keepalive
+    !
+    """)
+
+KEEPALIVE_DISABLED = [
+    {"name": "GigaEthernet1", "keepalive": {"enabled": False}},
+    {"name": "GigaEthernet2", "keepalive": {"enabled": False}},
+]
+
+
 class TestIxDeviceModule(TestIxModule):
     """Unit tests of the ix_device module."""
 
@@ -433,3 +450,246 @@ class TestIxDeviceModule(TestIxModule):
             )
             result = self.execute_module(failed=True)
             assert "required together" in result["msg"]
+
+    def test_ix_device_parsed_keepalive_disabled(self) -> None:
+        """Parsed and gathered read "no keepalive" as enabled false."""
+        set_module_args(
+            {"running_config": KEEPALIVE_DISABLED_CONFIG, "state": "parsed"},
+        )
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == KEEPALIVE_DISABLED
+
+        self.get_data.return_value = KEEPALIVE_DISABLED_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"] == KEEPALIVE_DISABLED
+
+    def test_ix_device_keepalive_disabled_back_to_defaults(self) -> None:
+        """Every state that removes or resets keepalive sends the IX defaults.
+
+        That clears "no keepalive" on the device.
+        """
+        self.get_data.return_value = KEEPALIVE_DISABLED_CONFIG
+        expected = [
+            "device GigaEthernet1",
+            "keepalive 4 3",
+            "device GigaEthernet2",
+            "keepalive 4 3",
+        ]
+        cases = {
+            "merged defaults": {
+                "config": [
+                    {
+                        "name": name,
+                        "keepalive": {
+                            "down_notification_time": 4,
+                            "down_notification_count": 3,
+                        },
+                    }
+                    for name in ("GigaEthernet1", "GigaEthernet2")
+                ],
+                "state": "merged",
+            },
+            "merged enabled true": {
+                "config": [
+                    {"name": name, "keepalive": {"enabled": True}}
+                    for name in ("GigaEthernet1", "GigaEthernet2")
+                ],
+                "state": "merged",
+            },
+            "replaced": {
+                "config": [{"name": "GigaEthernet1"}, {"name": "GigaEthernet2"}],
+                "state": "replaced",
+            },
+            # overridden handles the devices that are not given first
+            "overridden": {
+                "config": [{"name": "GigaEthernet2"}],
+                "state": "overridden",
+            },
+            "deleted": {
+                "config": [{"name": "GigaEthernet1"}, {"name": "GigaEthernet2"}],
+                "state": "deleted",
+            },
+            "deleted all": {"state": "deleted"},
+        }
+        for case, args in cases.items():
+            with self.subTest(case=case):
+                set_module_args(args)
+                self.execute_module(changed=True, commands=expected, sort=False)
+
+    def test_ix_device_keepalive_disabled_idempotent(self) -> None:
+        """Keeping keepalive disabled changes nothing."""
+        self.get_data.return_value = KEEPALIVE_DISABLED_CONFIG
+        cases = {
+            "merged": {"config": KEEPALIVE_DISABLED, "state": "merged"},
+            "merged without keepalive": {
+                "config": [{"name": "GigaEthernet1"}, {"name": "GigaEthernet2"}],
+                "state": "merged",
+            },
+            "replaced": {"config": KEEPALIVE_DISABLED, "state": "replaced"},
+            "overridden with the gathered config": {
+                "config": KEEPALIVE_DISABLED,
+                "state": "overridden",
+            },
+        }
+        for case, args in cases.items():
+            with self.subTest(case=case):
+                set_module_args(args)
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_device_keepalive_disabled_to_times(self) -> None:
+        """Times replace "no keepalive" in merged and replaced."""
+        self.get_data.return_value = KEEPALIVE_DISABLED_CONFIG
+        for state in ("merged", "replaced"):
+            for keepalive in (
+                {"down_notification_time": 10, "down_notification_count": 5},
+                {
+                    "enabled": True,
+                    "down_notification_time": 10,
+                    "down_notification_count": 5,
+                },
+            ):
+                with self.subTest(state=state, keepalive=keepalive):
+                    set_module_args(
+                        {
+                            "config": [
+                                {"name": "GigaEthernet1", "keepalive": keepalive},
+                            ],
+                            "state": state,
+                        },
+                    )
+                    self.execute_module(
+                        changed=True,
+                        commands=["device GigaEthernet1", "keepalive 10 5"],
+                        sort=False,
+                    )
+
+    def test_ix_device_keepalive_disable(self) -> None:
+        """Enabled false sends "no keepalive", replacing configured times."""
+        for state in ("merged", "replaced"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2",
+                                **{k: v for k, v in GE2.items() if k != "name"},
+                                "keepalive": {"enabled": False},
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=["device GigaEthernet2", "no keepalive"],
+                    sort=False,
+                )
+
+    def test_ix_device_keepalive_enabled_true(self) -> None:
+        """Enabled true alone keeps the times in merged and resets them in replaced."""
+        args = {"config": [{"name": "GigaEthernet2", "keepalive": {"enabled": True}}]}
+        set_module_args({**args, "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2",
+                        **{
+                            k: v
+                            for k, v in GE2.items()
+                            if k not in ("name", "keepalive")
+                        },
+                        "keepalive": {"enabled": True},
+                    },
+                ],
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "keepalive 4 3"],
+            sort=False,
+        )
+
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2",
+                        "keepalive": {
+                            "enabled": True,
+                            "down_notification_time": 20,
+                            "down_notification_count": 5,
+                        },
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "keepalive 20 5"],
+            sort=False,
+        )
+
+    def test_ix_device_keepalive_rendered(self) -> None:
+        """Rendered writes "no keepalive", and the defaults for enabled true alone."""
+        cases = {
+            "no keepalive": {"enabled": False},
+            "keepalive 4 3": {"enabled": True},
+            "keepalive 10 5": {
+                "enabled": True,
+                "down_notification_time": 10,
+                "down_notification_count": 5,
+            },
+        }
+        for command, keepalive in cases.items():
+            with self.subTest(keepalive=keepalive):
+                set_module_args(
+                    {
+                        "config": [{"name": "GigaEthernet1", "keepalive": keepalive}],
+                        "state": "rendered",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["rendered"] == ["device GigaEthernet1", command]
+
+    def test_ix_device_keepalive_disabled_with_times_fails(self) -> None:
+        """Enabled false with times is rejected, because IX has only one of them."""
+        keepalive = {
+            "enabled": False,
+            "down_notification_time": 10,
+            "down_notification_count": 5,
+        }
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [{"name": "GigaEthernet1", "keepalive": keepalive}],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "keepalive of GigaEthernet1 cannot have down_notification_time "
+                    "and down_notification_count when enabled is false"
+                )
+
+    def test_ix_device_keepalive_enabled_requires_both_values(self) -> None:
+        """Enabled does not lift the rule that the times are given together."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2",
+                        "keepalive": {"enabled": True, "down_notification_time": 20},
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        result = self.execute_module(failed=True)
+        assert "required together" in result["msg"]

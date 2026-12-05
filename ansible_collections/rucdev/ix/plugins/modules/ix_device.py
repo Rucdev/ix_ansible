@@ -61,7 +61,9 @@ notes:
     sends the command and reports a change every time. To keep the default, leave
     C(mdix) out (use C(replaced) or C(deleted) to remove a configured value).
   - Removing C(keepalive) sends C(keepalive 4 3) (the IX defaults) instead of
-    C(no keepalive), because C(no keepalive) disables keepalive.
+    C(no keepalive), because C(no keepalive) disables keepalive. This also clears
+    a C(no keepalive) on the device. To disable keepalive, set C(enabled) of
+    C(keepalive) to C(false).
   - IX does not accept C(no device), so there is no C(purged) state.
 options:
   config:
@@ -89,6 +91,17 @@ options:
             because IX has no command that sets only one of them.
         type: dict
         suboptions:
+          enabled:
+            description:
+              - Whether keepalive is enabled. C(false) sends C(no keepalive), which disables
+                keepalive. On Ethernet, IX then keeps the link up.
+              - C(false) cannot be given together with C(down_notification_time) and
+                C(down_notification_count).
+              - C(true) without the times means the IX defaults. With I(merged), it keeps
+                the configured times.
+              - The running-config shows only C(no keepalive), so I(gathered) and I(parsed)
+                report C(enabled) only when it is C(false).
+            type: bool
           down_notification_time:
             description:
               - The notification time of the keepalive.
@@ -182,6 +195,18 @@ EXAMPLES = """
 # - device GigaEthernet2
 # - duplex full
 # - speed 100
+
+- name: Disable keepalive of GigaEthernet1
+  rucdev.ix.ix_device:
+    config:
+      - name: GigaEthernet1
+        keepalive:
+          enabled: false
+    state: merged
+
+# Commands sent:
+# - device GigaEthernet1
+# - no keepalive
 
 # Using replaced
 
