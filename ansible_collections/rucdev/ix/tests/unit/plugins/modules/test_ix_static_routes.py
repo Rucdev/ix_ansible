@@ -48,6 +48,70 @@ NO_ROUTES_CONFIG = dedent("""\
     !
     """)
 
+# Routes through the FastEthernet and Serial interfaces of IX3015. Built from
+# the interface names in the appendix of the 10.11 Function Description and
+# its "ip route ... FastEthernet0/0.1" example, not taken from a device: no
+# IX3015 was available. Serial0/0:1.0 has a colon, so the IPv6 routes also
+# check that it is not read as a gateway address.
+IX3015_CONFIG = dedent("""\
+    ip route 10.0.0.0/8 Null0.0
+    ip route default FastEthernet0/0.1 metric 10
+    ip route 192.0.2.0/24 Serial0/0:1.0
+    ip route 198.51.100.0/24 192.0.2.1 FastEthernet1/0:2.3
+    ipv6 route 2001:db8:100::/64 FastEthernet0/0.1
+    ipv6 route 2001:db8:101::/64 Serial0/0:1.0 distance 5
+    ipv6 route 2001:db8:102::/64 fe80::1%FastEthernet0/0.1
+    """)
+
+IX3015_PARSED = [
+    {
+        "address_families": [
+            {
+                "afi": "ipv4",
+                "routes": [
+                    {"dest": "10.0.0.0/8", "next_hops": [{"interface": "Null0.0"}]},
+                    {
+                        "dest": "default",
+                        "next_hops": [{"interface": "FastEthernet0/0.1", "metric": 10}],
+                    },
+                    {
+                        "dest": "192.0.2.0/24",
+                        "next_hops": [{"interface": "Serial0/0:1.0"}],
+                    },
+                    {
+                        "dest": "198.51.100.0/24",
+                        "next_hops": [
+                            {
+                                "forward_router_address": "192.0.2.1",
+                                "interface": "FastEthernet1/0:2.3",
+                            },
+                        ],
+                    },
+                ],
+            },
+            {
+                "afi": "ipv6",
+                "routes": [
+                    {
+                        "dest": "2001:db8:100::/64",
+                        "next_hops": [{"interface": "FastEthernet0/0.1"}],
+                    },
+                    {
+                        "dest": "2001:db8:101::/64",
+                        "next_hops": [{"interface": "Serial0/0:1.0", "distance": 5}],
+                    },
+                    {
+                        "dest": "2001:db8:102::/64",
+                        "next_hops": [
+                            {"forward_router_address": "fe80::1%FastEthernet0/0.1"},
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+]
+
 PARSED = [
     {
         "address_families": [
@@ -617,6 +681,152 @@ class TestIxStaticRoutesModule(TestIxModule):
             },
         )
         self.execute_module(changed=False, commands=[])
+
+    # ---- interface types ----
+    def test_ix3015_gathered(self) -> None:
+        """Gathered reads the routes through FastEthernet and Serial."""
+        self.get_data.return_value = IX3015_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"] == IX3015_PARSED
+
+    def test_ix3015_merged_idempotent(self) -> None:
+        """Merged with the routes on the device changes nothing."""
+        self.get_data.return_value = IX3015_CONFIG
+        set_module_args({"config": IX3015_PARSED, "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix3015_overridden(self) -> None:
+        """Overridden removes the routes through FastEthernet and Serial."""
+        self.get_data.return_value = IX3015_CONFIG
+        set_module_args(
+            {
+                "config": [v4(("10.0.0.0/8", [{"interface": "Null0.0"}]))],
+                "state": "overridden",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "no ip route default FastEthernet0/0.1",
+                "no ip route 192.0.2.0/24 Serial0/0:1.0",
+                "no ip route 198.51.100.0/24 192.0.2.1 FastEthernet1/0:2.3",
+                "no ipv6 route 2001:db8:100::/64 FastEthernet0/0.1",
+                "no ipv6 route 2001:db8:101::/64 Serial0/0:1.0",
+                "no ipv6 route 2001:db8:102::/64 fe80::1%FastEthernet0/0.1",
+            ],
+        )
+
+    def test_ix3015_deleted_all(self) -> None:
+        """Deleted without config removes the routes through FastEthernet and Serial."""
+        self.get_data.return_value = IX3015_CONFIG
+        set_module_args({"state": "deleted"})
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "no ip route 10.0.0.0/8 Null0.0",
+                "no ip route default FastEthernet0/0.1",
+                "no ip route 192.0.2.0/24 Serial0/0:1.0",
+                "no ip route 198.51.100.0/24 192.0.2.1 FastEthernet1/0:2.3",
+                "no ipv6 route 2001:db8:100::/64 FastEthernet0/0.1",
+                "no ipv6 route 2001:db8:101::/64 Serial0/0:1.0",
+                "no ipv6 route 2001:db8:102::/64 fe80::1%FastEthernet0/0.1",
+            ],
+        )
+
+    def test_ix3015_parsed_options(self) -> None:
+        """The other parts of a route are read around FastEthernet and Serial names."""
+        running_config = dedent("""\
+            ip route default FastEthernet0/0.1 dhcp
+            ip route vrf blue 10.0.0.0/8 FastEthernet0/1.0
+            ip route 10.1.0.0/16 192.0.2.1 Serial1/0:23.0 connected distance 3 tag 9
+            ipv6 route default FastEthernet1/0:4.8 ra
+            ipv6 route 2001:db8:200::/64 Serial0/0:1.0 dhcp
+            ipv6 route 2001:db8:201::/64 fe80::1%Serial0/0:1.0 metric 4
+            ipv6 route 2001:db8:202::/64 fe80::2 FastEthernet1/0.32
+            """)
+        set_module_args({"running_config": running_config, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == [
+            {
+                "address_families": [
+                    {
+                        "afi": "ipv4",
+                        "routes": [
+                            {
+                                "dest": "default",
+                                "next_hops": [
+                                    {"interface": "FastEthernet0/0.1", "dhcp": True},
+                                ],
+                            },
+                            {
+                                "dest": "10.1.0.0/16",
+                                "next_hops": [
+                                    {
+                                        "forward_router_address": "192.0.2.1",
+                                        "interface": "Serial1/0:23.0",
+                                        "connected": True,
+                                        "distance": 3,
+                                        "tag": 9,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        "afi": "ipv6",
+                        "routes": [
+                            {
+                                "dest": "default",
+                                "next_hops": [
+                                    {"interface": "FastEthernet1/0:4.8", "ra": True},
+                                ],
+                            },
+                            {
+                                "dest": "2001:db8:200::/64",
+                                "next_hops": [
+                                    {"interface": "Serial0/0:1.0", "dhcp": True},
+                                ],
+                            },
+                            {
+                                "dest": "2001:db8:201::/64",
+                                "next_hops": [
+                                    {
+                                        "forward_router_address": "fe80::1%Serial0/0:1.0",
+                                        "metric": 4,
+                                    },
+                                ],
+                            },
+                            {
+                                "dest": "2001:db8:202::/64",
+                                "next_hops": [
+                                    {
+                                        "forward_router_address": "fe80::2",
+                                        "interface": "FastEthernet1/0.32",
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+            v4(("10.0.0.0/8", [{"interface": "FastEthernet0/1.0"}]), vrf="blue"),
+        ]
+
+    def test_usb_serial_parsed(self) -> None:
+        """USB-Serial is read whole, not as Serial."""
+        set_module_args(
+            {
+                "running_config": "ip route 203.0.113.0/24 USB-Serial0.0\n",
+                "state": "parsed",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == [
+            v4(("203.0.113.0/24", [{"interface": "USB-Serial0.0"}])),
+        ]
 
     # ---- validation ----
     def _fails(self, config: list, msg: str) -> None:
