@@ -72,6 +72,7 @@ class L3Interfaces(ResourceModule):
         haved = {each["name"]: each for each in self.have or []}
 
         self.validate_entries(wantd)
+        self.validate_autoconfig(wantd)
         for each in wantd, haved:
             self.list_to_dict(each)
 
@@ -88,6 +89,7 @@ class L3Interfaces(ResourceModule):
                 if k not in wantd:
                     self._compare(want={}, have=have)
 
+        self._drop_disabled_autoconfig(wantd)
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
 
@@ -167,6 +169,20 @@ class L3Interfaces(ResourceModule):
         """Handle operation for purged state."""
         self.commands.append(self._tmplt.render(have, "interface", negate=True))
 
+    @staticmethod
+    def _drop_disabled_autoconfig(wantd: dict) -> None:
+        """Take autoconfig with enable false out of want, so that it is removed.
+
+        Without the entry in want, the configured autoconfig is left over in
+        have and removed with "no ipv6 address autoconfig". Comparing the entry
+        would instead send the configured line again in merged, whose want also
+        holds default from have.
+        """
+        for want in wantd.values():
+            entry = want.get("ipv6", {}).get("autoconfig", {})
+            if entry.get("autoconfig", {}).get("enable") is False:
+                del want["ipv6"]["autoconfig"]
+
     def normalize_interface_names(self, param: dict) -> dict:
         """Return param unchanged; IX interface names need no normalization."""
         return param
@@ -202,6 +218,21 @@ class L3Interfaces(ResourceModule):
                 if {} in want.get(afi, []):
                     self._module.fail_json(
                         msg=f"an {afi} entry of {name} has no value, set address or remove the entry",
+                    )
+
+    def validate_autoconfig(self, wantd: dict) -> None:
+        """Fail the module if an ipv6 autoconfig in wantd is both off and on.
+
+        With enable false, autoconfig is removed, so default true (the
+        receive-default form) cannot be given with it.
+        """
+        for name, want in wantd.items():
+            for entry in want.get("ipv6", []):
+                autoconfig = entry.get("autoconfig") or {}
+                if autoconfig.get("enable") is False and autoconfig.get("default"):
+                    self._module.fail_json(
+                        msg=f"ipv6 autoconfig of {name} has enable: false with default: true; "
+                        "remove default to remove autoconfig, or set enable: true",
                     )
 
     def list_to_dict(self, param: dict) -> None:

@@ -25,6 +25,35 @@ RUNNING_CONFIG = dedent("""\
 
 STATES = ("rendered", "merged", "replaced", "overridden", "deleted")
 
+# "ip address" without an address (CRM 10.11 p159) and "ipv6 address autoconfig"
+# (p210), next to address lines. IX2215 10.11.18 showed the ipcp, dhcp and
+# autoconfig lines like this; the v6pv and map-e lines are written from the CRM.
+ADDRESS_FORMS_CONFIG = dedent("""\
+    interface BRI0.0
+      encapsulation ppp
+      ip address ipcp
+    !
+    interface GigaEthernet1.0
+      ip address dhcp receive-default distance 10 metric 5
+    !
+    interface GigaEthernet1.1
+      ip address dhcp
+    !
+    interface GigaEthernet2.0
+      ip address v6pv lan GigaEthernet1.0
+      ipv6 address autoconfig
+    !
+    interface Loopback1.0
+      ip address 192.0.2.1/32
+      ip address 192.0.2.2/32 secondary
+      ipv6 address 2001:db8::/64 eui-64
+      ipv6 address 2001:db8:1::1/64 anycast
+    !
+    interface Tunnel0.0
+      ip address map-e
+    !
+    """)
+
 
 class TestIxL3InterfacesModule(TestIxModule):
     """Unit tests of the ix_l3_interfaces module."""
@@ -136,6 +165,163 @@ class TestIxL3InterfacesModule(TestIxModule):
             },
         )
         self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_parsed_address_forms(self) -> None:
+        """Only address lines are read as addresses; autoconfig is read as autoconfig."""
+        set_module_args({"running_config": ADDRESS_FORMS_CONFIG, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == [
+            {"name": "BRI0.0"},
+            {"name": "GigaEthernet1.0"},
+            {"name": "GigaEthernet1.1"},
+            {"name": "GigaEthernet2.0", "ipv6": [{"autoconfig": {"enable": True}}]},
+            {
+                "name": "Loopback1.0",
+                "ipv4": [
+                    {"address": "192.0.2.1/32"},
+                    {"address": "192.0.2.2/32", "secondary": True},
+                ],
+                "ipv6": [
+                    {"address": "2001:db8::/64", "eui": True},
+                    {"address": "2001:db8:1::1/64", "anycast": True},
+                ],
+            },
+            {"name": "Tunnel0.0"},
+        ]
+
+    def test_ix_l3_interfaces_other_interface_with_address_forms(self) -> None:
+        """Lines without an address on other interfaces do not fail the module."""
+        self.execute_show_command.return_value = ADDRESS_FORMS_CONFIG
+        loopback = [
+            "interface Loopback0.0",
+            "ip address 198.51.100.1/32",
+            "ipv6 address 2001:db8:2::1/64",
+        ]
+        config = [
+            {
+                "name": "Loopback0.0",
+                "ipv4": [{"address": "198.51.100.1/32"}],
+                "ipv6": [{"address": "2001:db8:2::1/64"}],
+            },
+        ]
+        removed = [
+            "interface GigaEthernet2.0",
+            "no ipv6 address autoconfig",
+            "interface Loopback1.0",
+            "no ip address 192.0.2.2/32 secondary",
+            "no ip address 192.0.2.1/32",
+            "no ipv6 address 2001:db8::/64 eui-64",
+            "no ipv6 address 2001:db8:1::1/64 anycast",
+        ]
+        for state, args, commands in (
+            ("merged", {"config": config}, loopback),
+            ("replaced", {"config": config}, loopback),
+            ("overridden", {"config": config}, removed + loopback),
+            ("deleted", {"config": [{"name": "Loopback0.0"}]}, []),
+            ("deleted", {}, removed),
+        ):
+            with self.subTest(state=state, args=args):
+                set_module_args({**args, "state": state})
+                self.execute_module(changed=bool(commands), commands=commands)
+
+    def test_ix_l3_interfaces_autoconfig_idempotent(self) -> None:
+        """Autoconfig that the device has changes nothing."""
+        for line, autoconfig in (
+            ("ipv6 address autoconfig", {"enable": True}),
+            (
+                "ipv6 address autoconfig receive-default",
+                {"enable": True, "default": True},
+            ),
+        ):
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(line=line, state=state):
+                    self.execute_show_command.return_value = (
+                        f"interface GigaEthernet2.0\n  {line}\n!\n"
+                    )
+                    set_module_args(
+                        {
+                            "config": [
+                                {
+                                    "name": "GigaEthernet2.0",
+                                    "ipv6": [{"autoconfig": autoconfig}],
+                                },
+                            ],
+                            "state": state,
+                        },
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_autoconfig_disabled(self) -> None:
+        """Autoconfig with enable false removes the configured autoconfig."""
+        for line, state in product(
+            ("ipv6 address autoconfig", "ipv6 address autoconfig receive-default"),
+            ("merged", "replaced", "overridden"),
+        ):
+            with self.subTest(line=line, state=state):
+                self.execute_show_command.return_value = (
+                    f"interface GigaEthernet2.0\n  {line}\n!\n"
+                )
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2.0",
+                                "ipv6": [{"autoconfig": {"enable": False}}],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=["interface GigaEthernet2.0", f"no {line}"],
+                )
+
+    def test_ix_l3_interfaces_autoconfig_disabled_without_autoconfig(self) -> None:
+        """Autoconfig with enable false changes nothing when the device has none."""
+        self.execute_show_command.return_value = RUNNING_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet1.0",
+                                "ipv4": [{"address": "192.0.2.1/24"}],
+                                "ipv6": [
+                                    {"address": "2001:db8::1/64"},
+                                    {"autoconfig": {"enable": False}},
+                                ],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_autoconfig_disabled_with_default(self) -> None:
+        """Autoconfig with enable false and default true fails in every state."""
+        self.execute_show_command.return_value = RUNNING_CONFIG
+        for state in STATES:
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet1.0",
+                                "ipv6": [
+                                    {"autoconfig": {"enable": False, "default": True}},
+                                ],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "ipv6 autoconfig of GigaEthernet1.0 has enable: false with default: true;"
+                    " remove default to remove autoconfig, or set enable: true"
+                )
 
     def test_ix_l3_interfaces_empty_entry(self) -> None:
         """An ipv4 or ipv6 entry with no value fails in every state."""
