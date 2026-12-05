@@ -110,9 +110,47 @@ class L3Interfaces(ResourceModule):
             # these can be subnets that are no longer used
             # or secondaries that have moved to primary
             # or primary that has moved to secondary
+            # of which _ipv4_removals leaves out the IPv4 addresses that want
+            # still has or that IX has already dropped
+            if afi == "ipv4":
+                hacls = self._ipv4_removals(wacls, hacls)
             for entry in hacls.values():
                 self.validate_ips(afi, have=entry)
                 self.compare(parsers=self.parsers, want={}, have={afi: entry})
+
+    @staticmethod
+    def _ipv4_removals(wacls: dict, hacls: dict) -> dict:
+        """Return the configured IPv4 addresses to remove, in the order to remove them.
+
+        IX (verified on IX2215 10.11.18) finds an address by its IP address
+        alone, whatever the prefix length. It replaces the primary with "ip
+        address C" and keeps the secondaries, makes a secondary the primary
+        with "ip address B" and drops the old primary, replaces a secondary
+        with "ip address B secondary" when only the prefix length differs,
+        removes an address with "no ip address A" whether it is the primary
+        or a secondary, and removes every secondary with the primary. So:
+
+        - an address whose IP address want has is not removed, even when it
+          moves between primary and secondary or its prefix length changes,
+          because want's line has already replaced it and the removal would
+          take the new one away again;
+        - the primary is not removed when want has another primary, which has
+          already replaced it;
+        - the secondaries are removed before the primary, which takes them
+          with it.
+        """
+        want_ips = {
+            w["address"].split("/")[0] for w in wacls.values() if w.get("address")
+        }
+        removals = {
+            k: v
+            for k, v in hacls.items()
+            if k not in wacls and v.get("address", k).split("/")[0] not in want_ips
+        }
+        if any(w.get("address") and not w.get("secondary") for w in wacls.values()):
+            removals = {k: v for k, v in removals.items() if v.get("secondary")}
+        order = sorted(removals, key=lambda k: not removals[k].get("secondary"))
+        return {k: removals[k] for k in order}
 
     def _compare_primaries(self, afi: str, wacls: dict, hacls: dict) -> None:
         """Compare the primary addresses; matched ones are removed from hacls."""
