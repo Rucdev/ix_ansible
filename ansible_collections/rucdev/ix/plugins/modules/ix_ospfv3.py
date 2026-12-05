@@ -33,6 +33,11 @@ options:
           areas:
             description:
               - OSPF area parameters
+              - IX adds C(area <area_id>) by itself for the area of each I(network),
+                and does not allow removing it while a network uses it. So with
+                I(state=replaced) or I(state=overridden), the module keeps such an
+                area even when I(areas) does not list it, and removes only its
+                other settings.
             type: list
             elements: dict
             suboptions:
@@ -65,7 +70,9 @@ options:
                     description: Enable a stub area
                     type: bool
                   no_summary:
-                    description: Do not send summary LSA to stub area
+                    description:
+                      - Do not send summary LSA to stub area
+                      - C(true) also makes the area a stub area, as I(set) does.
                     type: bool
           distance:
             description:
@@ -124,6 +131,11 @@ options:
             description:
               - Setting of router id
               - A process restart is required for the settings to take effect
+              - IX cannot remove the router-id of an OSPFv3 process except by
+                removing the process. So with I(state=replaced) or
+                I(state=overridden), a router-id that is not given is kept and the
+                module returns a warning. Use I(state=deleted) to remove it with
+                the process.
             type: str
           timers:
             description: Adjust routing timers

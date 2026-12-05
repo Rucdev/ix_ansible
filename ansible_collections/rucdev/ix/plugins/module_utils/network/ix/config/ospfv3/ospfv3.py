@@ -101,11 +101,36 @@ class Ospfv3(ResourceModule):
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
-        if want != have:
-            self.addcmd(want or have, "pid", negate=False)
-            self.compare(parsers=self.parsers, want=want, have=have)
-            self._complex_compare(want=want, have=have)
-            self._areas_compare(want, have)
+        self._keep_router_id(want, have)
+        begin = len(self.commands)
+        self.compare(parsers=self.parsers, want=want, have=have)
+        self._complex_compare(want=want, have=have)
+        self._areas_compare(want, have)
+        # want can differ from have with nothing to send (have has the area
+        # that IX adds for a network), so the process line is sent only
+        # before other commands, or to create the process.
+        if len(self.commands) != begin or not have:
+            self.commands.insert(
+                begin,
+                self._tmplt.render(want or have, "pid", negate=False),
+            )
+
+    def _keep_router_id(self, want: dict, have: dict) -> None:
+        """Keep the router-id of have when want has none, with a warning.
+
+        IX rejects "no router-id" for OSPFv3, with or without the value
+        ("router-id -- Invalid command."), although the command reference
+        lists it. The router-id can be removed only with the process, and
+        OSPFv3 does not work without one.
+        """
+        if want.get("router_id") or not have.get("router_id"):
+            return
+        want["router_id"] = have["router_id"]
+        self.warnings.append(
+            "process {}: router-id {} is kept because IX cannot remove the "
+            "router-id of an OSPFv3 process; remove the process (state=deleted) "
+            "to remove it".format(have["process_id"], have["router_id"]),
+        )
 
     def _complex_compare(self, want: dict, have: dict) -> None:
         complex_parsers = ["network", "passive_interfaces"]
@@ -115,7 +140,11 @@ class Ospfv3(ResourceModule):
             for key, wanting in wdist.items():
                 haveing = hdist.pop(key, {})
                 if wanting != haveing:
-                    if haveing and self.state in ["overridden", "replaced"]:
+                    # IX identifies a network by its interface and rejects
+                    # adding it to another area ("Same instance ID is already
+                    # used."), so the existing entry must be removed first in
+                    # every state.
+                    if haveing:
                         self.addcmd(haveing, _parser, negate=True)
                     self.addcmd(wanting, _parser, negate=False)
             for haveing in hdist.values():
@@ -124,10 +153,20 @@ class Ospfv3(ResourceModule):
     def _areas_compare(self, want: dict, have: dict) -> None:
         wareas = want.get("areas", {})
         hareas = have.get("areas", {})
+        # IX adds "area N" by itself for the area of a network and rejects
+        # "no area N" while a network uses it ("Area contains some interfaces
+        # or virtual-links."), so such an area is kept without its options.
+        in_use = {entry.get("area") for entry in want.get("network", {}).values()}
         for name, entry in wareas.items():
             self._area_compare(want=entry, have=hareas.pop(name, {}))
-        for entry in hareas.values():
-            self._area_compare(want={}, have=entry)
+        for name, entry in hareas.items():
+            if name in in_use:
+                self._area_compare(want={"area_id": name}, have=entry)
+            else:
+                # "no area N" also removes the stub, default-cost and range
+                # settings of the area, and IX rejects removing them
+                # afterwards ("Area not found."), so nothing else is sent.
+                self.addcmd(entry, "area_id", negate=True)
 
     def _area_compare(self, want: dict, have: dict) -> None:
         parsers = [
@@ -136,7 +175,11 @@ class Ospfv3(ResourceModule):
             "default_cost",
         ]
         self.compare(parsers=parsers, want=want, have=have)
-        self._area_complex_compare(want, have, want.get("area_id"))
+        self._area_complex_compare(
+            want,
+            have,
+            want.get("area_id") or have.get("area_id"),
+        )
 
     def _area_complex_compare(
         self,
@@ -163,6 +206,7 @@ class Ospfv3(ResourceModule):
     def _list_to_dict(self, param: dict) -> None:
         for proc in param.values():
             for area in proc.get("areas", []):
+                self._normalize_stub(area)
                 area["ranges"] = {
                     entry["address"]: entry for entry in area.get("ranges", [])
                 }
@@ -178,3 +222,18 @@ class Ospfv3(ResourceModule):
                     entry: {"interface": entry}
                     for entry in proc.get("passive_interfaces", [])
                 }
+
+    @staticmethod
+    def _normalize_stub(area: dict) -> None:
+        """Give stub the form the parser returns for "area N stub [no-summary]".
+
+        no_summary implies a stub area ("area N stub no-summary"), and
+        no_summary false is the same as leaving it out.
+        """
+        stub = area.get("stub")
+        if not stub:
+            return
+        if stub.get("no_summary"):
+            area["stub"] = {"set": True, "no_summary": True}
+        elif stub.get("set"):
+            area["stub"] = {"set": True}
