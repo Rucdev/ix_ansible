@@ -64,6 +64,7 @@ Parameters
                 </td>
                 <td>
                         <div>OSPF interfaces settings on the interfaces in addres-family context.</div>
+                        <div>With <em>state=replaced</em>, an interface given without <em>address_family</em> loses all of its OSPF settings.</div>
                 </td>
             </tr>
                                 <tr>

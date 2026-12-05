@@ -180,6 +180,60 @@ class TestIxOspfInterfacesModule(TestIxModule):
         result = self.execute_module(changed=True)
         assert sorted(result["commands"]) == sorted(commands)
 
+    def test_ix_ospf_interfaces_replaced_name_only(self) -> None:
+        """Replaced with only the name removes all OSPF settings of the interface (#143)."""
+        self.execute_show_command.return_value = dedent("""\
+            interface GigaEthernet0.0
+              ip ospf cost 10
+              ip ospf priority 5
+              ipv6 ospf cost 20
+            !
+            interface GigaEthernet1.0
+              ip ospf priority 60
+            !
+            """)
+        set_module_args(
+            {"config": [{"name": "GigaEthernet0.0"}], "state": "replaced"},
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "interface GigaEthernet0.0",
+                "no ip ospf cost 10",
+                "no ip ospf priority 5",
+                "no ipv6 ospf cost 20",
+            ],
+        )
+
+    def test_ix_ospf_interfaces_replaced_name_only_idempotent(self) -> None:
+        """Replaced with only the name changes nothing without OSPF settings (#143)."""
+        self.execute_show_command.return_value = dedent("""\
+            interface GigaEthernet1.0
+              ip ospf priority 60
+            !
+            """)
+        set_module_args(
+            {"config": [{"name": "GigaEthernet0.0"}], "state": "replaced"},
+        )
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospf_interfaces_name_only_other_states(self) -> None:
+        """Merged changes nothing and overridden removes everything for a name only entry."""
+        self.execute_show_command.return_value = dedent("""\
+            interface GigaEthernet0.0
+              ip ospf cost 10
+            !
+            """)
+        set_module_args({"config": [{"name": "GigaEthernet0.0"}], "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+        set_module_args(
+            {"config": [{"name": "GigaEthernet0.0"}], "state": "overridden"},
+        )
+        self.execute_module(
+            changed=True,
+            commands=["interface GigaEthernet0.0", "no ip ospf cost 10"],
+        )
+
     def test_ix_ospf_interfaces_ipv4_only_options_under_ipv6(self) -> None:
         # IX has no "ipv6 ospf" form of these; they used to render "ip ospf ..."
         """Each IPv4-only option under afi ipv6 is rejected."""
