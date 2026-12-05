@@ -33,6 +33,8 @@ class TerminalModule(TerminalBase):
         # Also matches the form with the range, such as "Out of range 1 to 30."
         re.compile(rb"% .* -- Out of range"),
         re.compile(rb"% .* -- String too long\."),
+        # a negative AS number or process ID in redistribute, such as "bgp -1"
+        re.compile(rb"% .* -- Invalid number\."),
         re.compile(rb"% Expects a subcommand or item selection."),
         re.compile(rb"% Another OSPF process is already running."),
         re.compile(rb"% This network is already registered."),
@@ -41,6 +43,7 @@ class TerminalModule(TerminalBase):
         re.compile(rb"% Area is a stub area or nssa, so virtual links are not allowed"),
         re.compile(rb"% Area contains some interfaces or virtual-links."),
         re.compile(rb"% Same instance ID is already used."),
+        re.compile(rb"% Invalid autonomous system number\."),
     ]
 
     terminal_config_prompt = re.compile(r"^.+\(config\)#$")
