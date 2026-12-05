@@ -37,7 +37,13 @@ from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.r
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
-INTERFACE_RE = r"(?:Tunnel|Loopback|Null|Dialer|BVI|USB-Serial|BRI|GigaEthernet)\S+"
+# The interface types in "Interface internal configuration" (an appendix of
+# the 10.11 Function Description). FastEthernet and Serial are on IX3015 only.
+# A space comes before the name, so Serial does not match inside USB-Serial.
+INTERFACE_RE = (
+    r"(?:Tunnel|Loopback|Null|Dialer|BVI|USB-Serial|Serial|BRI"
+    r"|FastEthernet|GigaEthernet)\S+"
+)
 
 # Parts of a route that identify it (used for deletion, see remval).
 IDENTITY_FLAGS = {"ipv4": ("connected", "dhcp"), "ipv6": ("dhcp", "ra")}
