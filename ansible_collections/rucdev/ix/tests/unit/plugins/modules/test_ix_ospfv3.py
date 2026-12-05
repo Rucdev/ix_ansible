@@ -578,3 +578,49 @@ class TestIxOspfv3Module(TestIxModule):
             changed=True,
             commands=["ipv6 router ospf 99", "no area 1 stub"],
         )
+
+    STUB_CONFIG = dedent("""\
+        ipv6 router ospf 99
+          area 1 stub
+          area 2 stub no-summary
+          router-id 10.255.0.1
+        !
+        """)
+
+    def test_ix_ospfv3_stub_gathered(self) -> None:
+        """Gathered reads a stub area with no-summary as set and no_summary."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["areas"] == [
+            {"area_id": "1", "stub": {"set": True}},
+            {"area_id": "2", "stub": {"set": True, "no_summary": True}},
+        ]
+
+    def test_ix_ospfv3_stub_idempotent(self) -> None:
+        """Giving the stub settings of the device changes nothing."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        written = {
+            "as gathered": ({"set": True}, {"set": True, "no_summary": True}),
+            "other forms": (
+                {"set": True, "no_summary": False},
+                {"no_summary": True},
+            ),
+        }
+        for name, (stub1, stub2) in written.items():
+            areas = [
+                {"area_id": "1", "stub": stub1},
+                {"area_id": "2", "stub": stub2},
+            ]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(written=name, state=state):
+                    set_module_args(
+                        {
+                            "config": self._process(
+                                router_id="10.255.0.1",
+                                areas=areas,
+                            ),
+                            "state": state,
+                        },
+                    )
+                    self.execute_module(changed=False, commands=[])

@@ -70,7 +70,9 @@ options:
                     description: Enable a stub area
                     type: bool
                   no_summary:
-                    description: Do not send summary LSA to stub area
+                    description:
+                      - Do not send summary LSA to stub area
+                      - C(true) also makes the area a stub area, as I(set) does.
                     type: bool
           distance:
             description:

@@ -206,6 +206,7 @@ class Ospfv3(ResourceModule):
     def _list_to_dict(self, param: dict) -> None:
         for proc in param.values():
             for area in proc.get("areas", []):
+                self._normalize_stub(area)
                 area["ranges"] = {
                     entry["address"]: entry for entry in area.get("ranges", [])
                 }
@@ -221,3 +222,18 @@ class Ospfv3(ResourceModule):
                     entry: {"interface": entry}
                     for entry in proc.get("passive_interfaces", [])
                 }
+
+    @staticmethod
+    def _normalize_stub(area: dict) -> None:
+        """Give stub the form the parser returns for "area N stub [no-summary]".
+
+        no_summary implies a stub area ("area N stub no-summary"), and
+        no_summary false is the same as leaving it out.
+        """
+        stub = area.get("stub")
+        if not stub:
+            return
+        if stub.get("no_summary"):
+            area["stub"] = {"set": True, "no_summary": True}
+        elif stub.get("set"):
+            area["stub"] = {"set": True}

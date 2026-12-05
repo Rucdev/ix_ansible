@@ -221,6 +221,7 @@ Parameters
                 </td>
                 <td>
                         <div>Do not send summary LSA to stub area</div>
+                        <div><code>true</code> also makes the area a stub area, as <em>set</em> does.</div>
                 </td>
             </tr>
             <tr>
