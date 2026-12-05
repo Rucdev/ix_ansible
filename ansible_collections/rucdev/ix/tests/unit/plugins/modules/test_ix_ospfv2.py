@@ -82,10 +82,10 @@ class TestIxOspfv2Module(TestIxModule):
                                 },
                                 {
                                     "area_id": "10",
-                                    "default_cost": 10,
                                     "nssa": {
                                         "no_summary": True,
                                         "translate": True,
+                                        "default_metric": 10,
                                     },
                                 },
                             ],
@@ -103,8 +103,7 @@ class TestIxOspfv2Module(TestIxModule):
             "ip router ospf 200",
             "network 10.0.0.0/24 area 10",
             "area 10",
-            "area 10 default-cost 10",
-            "area 10 nssa no-summary translate",
+            "area 10 nssa no-summary translate default-metric 10",
             "passive-interface GigaEthernet0.1",
         ]
         result = self.execute_module(changed=True)
@@ -119,7 +118,9 @@ class TestIxOspfv2Module(TestIxModule):
              distribute-list prefix test_prefix
              network 192.168.0.0/24 area 0
              area 0
-             area 0 default-cost 10
+             area 1
+             area 1 default-cost 10
+             area 1 stub
              passive-interface GigaEthernet0.0
             """)
         set_module_args(
@@ -143,7 +144,11 @@ class TestIxOspfv2Module(TestIxModule):
                             "areas": [
                                 {
                                     "area_id": "0",
+                                },
+                                {
+                                    "area_id": "1",
                                     "default_cost": 10,
+                                    "stub": {"set": True},
                                 },
                             ],
                             "passive_interfaces": ["GigaEthernet0.0"],
@@ -164,7 +169,9 @@ class TestIxOspfv2Module(TestIxModule):
              distribute-list prefix test_prefix
              network 192.168.0.0/24 area 0
              area 0
-             area 0 default-cost 10
+             area 1
+             area 1 default-cost 10
+             area 1 stub
              passive-interface GigaEthernet0.0
             """)
         set_module_args(
@@ -184,7 +191,11 @@ class TestIxOspfv2Module(TestIxModule):
                             "areas": [
                                 {
                                     "area_id": "0",
+                                },
+                                {
+                                    "area_id": "1",
                                     "default_cost": 20,
+                                    "stub": {"set": True},
                                 },
                             ],
                         },
@@ -199,7 +210,7 @@ class TestIxOspfv2Module(TestIxModule):
             "no compatible rfc1583",
             "default-metric 10",
             "no distribute-list prefix test_prefix",
-            "area 0 default-cost 20",
+            "area 1 default-cost 20",
             "no passive-interface GigaEthernet0.0",
         ]
         result = self.execute_module(changed=True)
@@ -214,7 +225,9 @@ class TestIxOspfv2Module(TestIxModule):
              distribute-list prefix test_prefix
              network 192.168.0.0/24 area 0
              area 0
-             area 0 default-cost 10
+             area 1
+             area 1 default-cost 10
+             area 1 stub
              passive-interface GigaEthernet0.0
             """)
         set_module_args(
@@ -610,3 +623,267 @@ class TestIxOspfv2Module(TestIxModule):
         self.execute_show_command.return_value = self.NSSA_RANGES_CONFIG
         set_module_args({"state": "deleted"})
         self.execute_module(changed=True, commands=["no ip router ospf 1"])
+
+    def _process(self, **options: object) -> dict:
+        """Return a config with process 99 and the given options."""
+        return {"processes": [{"process_id": 99, **options}]}
+
+    def test_ix_ospfv2_replaced_keeps_area_of_network(self) -> None:
+        """Replaced keeps the area line that IX adds for a network (#138)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 0
+              network 10.99.0.0/24 area 0
+            !
+            """)
+        network = [{"address": "10.99.0.0/24", "area": "0"}]
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(network=network), "state": state},
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_replaced_area_of_network_loses_options(self) -> None:
+        """Replaced removes the options of an area in use, but not the area (#138)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 1 default-cost 5
+              area 1 stub
+              network 10.99.0.0/24 area 1
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    network=[{"address": "10.99.0.0/24", "area": "1"}],
+                ),
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "ip router ospf 99",
+                "no area 1 stub",
+                "no area 1 default-cost 5",
+            ],
+        )
+
+    def test_ix_ospfv2_merged_network_area_change(self) -> None:
+        """Merged removes a network before adding it to another area (#139)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 0
+              network 10.99.0.0/24 area 0
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    network=[{"address": "10.99.0.0/24", "area": "1"}],
+                ),
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "ip router ospf 99",
+                "no network 10.99.0.0/24 area 0",
+                "network 10.99.0.0/24 area 1",
+            ],
+        )
+
+    RANGES_CONFIG = dedent("""\
+        ip router ospf 99
+          area 1
+          area 1 range 10.98.0.0/16 advertise
+          area 1 range 10.97.0.0/16 not-advertise
+        !
+        """)
+
+    def test_ix_ospfv2_ranges_parsed(self) -> None:
+        """Parsed reads the ranges that IX shows with advertise (#140)."""
+        set_module_args({"running_config": self.RANGES_CONFIG, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"]["processes"][0]["areas"] == [
+            {
+                "area_id": "1",
+                "ranges": [
+                    {"address": "10.98.0.0/16", "advertise": True},
+                    {"address": "10.97.0.0/16", "advertise": False},
+                ],
+            },
+        ]
+
+    def test_ix_ospfv2_ranges_idempotent(self) -> None:
+        """Giving the ranges of the device changes nothing (#140)."""
+        self.execute_show_command.return_value = self.RANGES_CONFIG
+        areas = [
+            {
+                "area_id": "1",
+                "ranges": [
+                    {"address": "10.98.0.0/16", "advertise": True},
+                    {"address": "10.97.0.0/16", "advertise": False},
+                ],
+            },
+        ]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": self._process(areas=areas), "state": state})
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_replaced_removes_range(self) -> None:
+        """Replaced removes a range with the area ID in the command (#140)."""
+        self.execute_show_command.return_value = self.RANGES_CONFIG
+        set_module_args(
+            {
+                "config": self._process(
+                    areas=[
+                        {
+                            "area_id": "1",
+                            "ranges": [{"address": "10.98.0.0/16"}],
+                        },
+                    ],
+                ),
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ip router ospf 99",
+                "no area 1 range 10.97.0.0/16 not-advertise",
+            ],
+        )
+
+    def test_ix_ospfv2_replaced_removes_area(self) -> None:
+        """Replaced removes the ranges of an area and then only the area."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 1 default-cost 5
+              area 1 range 10.98.0.0/16 advertise
+              area 1 stub
+            !
+            """)
+        set_module_args({"config": self._process(), "state": "replaced"})
+        # "no area 1" removes the stub and default-cost settings, and IX
+        # rejects removing them afterwards; it keeps the range, though.
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "ip router ospf 99",
+                "no area 1 range 10.98.0.0/16 advertise",
+                "no area 1",
+            ],
+        )
+
+    def test_ix_ospfv2_stub_gathered(self) -> None:
+        """Gathered reads a stub area without no_summary false (#141)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 1 stub
+              area 2
+              area 2 stub no-summary
+            !
+            """)
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["areas"] == [
+            {"area_id": "1", "stub": {"set": True}},
+            {"area_id": "2", "stub": {"set": True, "no_summary": True}},
+        ]
+
+    def test_ix_ospfv2_stub_idempotent(self) -> None:
+        """Giving the stub settings of the device changes nothing (#141)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 1 stub
+              area 2
+              area 2 stub no-summary
+            !
+            """)
+        written = {
+            "set only": ({"set": True}, {"set": True, "no_summary": True}),
+            "no_summary false": (
+                {"set": True, "no_summary": False},
+                {"no_summary": True},
+            ),
+        }
+        for name, (stub1, stub2) in written.items():
+            areas = [
+                {"area_id": "1", "stub": stub1},
+                {"area_id": "2", "stub": stub2},
+            ]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(written=name, state=state):
+                    set_module_args(
+                        {"config": self._process(areas=areas), "state": state},
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_default_cost_needs_stub(self) -> None:
+        """default_cost of a normal area or an NSSA fails before sending (#142)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+            !
+            """)
+        areas = {
+            "normal area": ({"area_id": "1", "default_cost": 5}, "normal area"),
+            "nssa": (
+                {"area_id": "1", "default_cost": 5, "nssa": {"translate": True}},
+                "use nssa.default_metric",
+            ),
+        }
+        for name, (area, reason) in areas.items():
+            for state in ("merged", "replaced", "overridden", "rendered"):
+                with self.subTest(area=name, state=state):
+                    set_module_args(
+                        {"config": self._process(areas=[area]), "state": state},
+                    )
+                    result = self.execute_module(failed=True)
+                    assert "process 99 area 1: default_cost" in result["msg"]
+                    assert reason in result["msg"]
+
+    def test_ix_ospfv2_default_cost_merged_on_stub_area(self) -> None:
+        """Merged sets default_cost of an area that is a stub on the device (#142)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 1 stub
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(areas=[{"area_id": "1", "default_cost": 5}]),
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["ip router ospf 99", "area 1 default-cost 5"],
+        )
+
+    def test_ix_ospfv2_deleted_ignores_default_cost(self) -> None:
+        """Deleted does not check default_cost; it removes the process."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(areas=[{"area_id": "1", "default_cost": 5}]),
+                "state": "deleted",
+            },
+        )
+        self.execute_module(changed=True, commands=["no ip router ospf 99"])
