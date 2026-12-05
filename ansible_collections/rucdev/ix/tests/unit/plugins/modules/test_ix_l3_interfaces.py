@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from itertools import product
 from textwrap import dedent
+from typing import ClassVar
 from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_l3_interfaces
@@ -153,9 +154,10 @@ class TestIxL3InterfacesModule(TestIxModule):
                     },
                 )
                 result = self.execute_module(failed=True)
+                keys = {"ipv4": "address or source_interface", "ipv6": "address"}[afi]
                 assert result["msg"] == (
                     f"an {afi} entry of GigaEthernet1.0 has no value,"
-                    " set address or remove the entry"
+                    f" set {keys} or remove the entry"
                 )
 
     def test_ix_l3_interfaces_empty_entry_with_valid_entry(self) -> None:
@@ -192,3 +194,301 @@ class TestIxL3InterfacesModule(TestIxModule):
             "interface GigaEthernet1.0",
             "ipv6 address autoconfig",
         ]
+
+    # The lines are in the form IX2215 10.11.18 shows them (BRI0.0 and
+    # Tunnel0.0 were seen on the device). IX holds either ip unnumbered or
+    # addresses on an interface, never both.
+    UNNUMBERED_CONFIG = dedent("""\
+        interface BRI0.0
+          encapsulation ppp
+          no auto-connect
+          ip unnumbered Loopback0.0
+          shutdown
+        !
+        interface Tunnel0.0
+          ip unnumbered
+        !
+        interface USB-Serial0.0
+          encapsulation ppp
+          ip address 192.0.2.1/30
+          ip address 198.51.100.1/30 secondary
+        !
+        """)
+
+    UNNUMBERED_FACTS: ClassVar[list] = [
+        {"name": "BRI0.0", "ipv4": [{"source_interface": {"name": "Loopback0.0"}}]},
+        {"name": "Tunnel0.0", "ipv4": [{"source_interface": {"set": True}}]},
+        {
+            "name": "USB-Serial0.0",
+            "ipv4": [
+                {"address": "192.0.2.1/30"},
+                {"address": "198.51.100.1/30", "secondary": True},
+            ],
+        },
+    ]
+
+    def _set_unnumbered(self, config: list, state: str) -> None:
+        self.execute_show_command.return_value = self.UNNUMBERED_CONFIG
+        set_module_args({"config": config, "state": state})
+
+    def test_ix_l3_interfaces_unnumbered_parsed(self) -> None:
+        """Parsed reads ip unnumbered with the borrowed interface, and set without one."""
+        set_module_args(
+            {"running_config": self.UNNUMBERED_CONFIG, "state": "parsed"},
+        )
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == self.UNNUMBERED_FACTS
+
+    def test_ix_l3_interfaces_unnumbered_gathered_idempotent(self) -> None:
+        """Merged, replaced and overridden with the gathered config change nothing."""
+        self.execute_show_command.return_value = self.UNNUMBERED_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"] == self.UNNUMBERED_FACTS
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                self._set_unnumbered(self.UNNUMBERED_FACTS, state)
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_unnumbered_over_addresses(self) -> None:
+        """Sending ip unnumbered alone replaces the addresses, with no "no ip address" lines."""
+        for state in ("merged", "replaced"):
+            with self.subTest(state=state):
+                self._set_unnumbered(
+                    [
+                        {
+                            "name": "USB-Serial0.0",
+                            "ipv4": [{"source_interface": {"name": "Loopback0.0"}}],
+                        },
+                    ],
+                    state,
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=["interface USB-Serial0.0", "ip unnumbered Loopback0.0"],
+                    sort=False,
+                )
+
+    def test_ix_l3_interfaces_unnumbered_replaced_by_address(self) -> None:
+        """Replaced removes ip unnumbered before it sets the addresses."""
+        self._set_unnumbered(
+            [
+                {
+                    "name": "BRI0.0",
+                    "ipv4": [
+                        {"address": "203.0.113.1/30"},
+                        {"address": "203.0.113.5/30", "secondary": True},
+                    ],
+                },
+            ],
+            "replaced",
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "interface BRI0.0",
+                "no ip unnumbered Loopback0.0",
+                "ip address 203.0.113.1/30",
+                "ip address 203.0.113.5/30 secondary",
+            ],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_unnumbered_merged_address(self) -> None:
+        """Merged sends only the address, which replaces ip unnumbered on IX."""
+        self._set_unnumbered(
+            [{"name": "BRI0.0", "ipv4": [{"address": "203.0.113.1/30"}]}],
+            "merged",
+        )
+        self.execute_module(
+            changed=True,
+            commands=["interface BRI0.0", "ip address 203.0.113.1/30"],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_unnumbered_name_left_to_ix(self) -> None:
+        """Names that IX shows as written, or rejects itself, are sent as given."""
+        for source in ("GigaEthernet1.0", "USB-Serial0.0", "BVI0", "lo0.0", "Foo0.0"):
+            with self.subTest(source=source):
+                self._set_unnumbered(
+                    [
+                        {
+                            "name": "Tunnel0.0",
+                            "ipv4": [{"source_interface": {"name": source}}],
+                        },
+                    ],
+                    "merged",
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=["interface Tunnel0.0", f"ip unnumbered {source}"],
+                    sort=False,
+                )
+
+    def test_ix_l3_interfaces_unnumbered_merged_change(self) -> None:
+        """Merged sends ip unnumbered again to change the form, with no "no" first.
+
+        set gives the form without an interface, so it replaces a configured
+        interface instead of keeping it.
+        """
+        self._set_unnumbered(
+            [
+                {"name": "BRI0.0", "ipv4": [{"source_interface": {"set": True}}]},
+                {
+                    "name": "Tunnel0.0",
+                    "ipv4": [{"source_interface": {"name": "GigaEthernet1.0"}}],
+                },
+            ],
+            "merged",
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "interface BRI0.0",
+                "ip unnumbered",
+                "interface Tunnel0.0",
+                "ip unnumbered GigaEthernet1.0",
+            ],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_unnumbered_replaced_change(self) -> None:
+        """Replaced sends ip unnumbered again to change the form, with no "no" first."""
+        self._set_unnumbered(
+            [
+                {"name": "BRI0.0", "ipv4": [{"source_interface": {"set": True}}]},
+                {
+                    "name": "Tunnel0.0",
+                    "ipv4": [{"source_interface": {"name": "Loopback0.0"}}],
+                },
+            ],
+            "replaced",
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "interface BRI0.0",
+                "ip unnumbered",
+                "interface Tunnel0.0",
+                "ip unnumbered Loopback0.0",
+            ],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_unnumbered_deleted(self) -> None:
+        """Deleted removes ip unnumbered."""
+        self._set_unnumbered(
+            [{"name": "BRI0.0"}, {"name": "Tunnel0.0"}],
+            "deleted",
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "interface BRI0.0",
+                "no ip unnumbered Loopback0.0",
+                "interface Tunnel0.0",
+                "no ip unnumbered",
+            ],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_unnumbered_overridden(self) -> None:
+        """Overridden removes ip unnumbered from the interfaces that are not given."""
+        self._set_unnumbered(
+            [
+                {
+                    "name": "USB-Serial0.0",
+                    "ipv4": [{"source_interface": {"name": "Loopback0.0"}}],
+                },
+            ],
+            "overridden",
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "interface BRI0.0",
+                "no ip unnumbered Loopback0.0",
+                "interface Tunnel0.0",
+                "no ip unnumbered",
+                "interface USB-Serial0.0",
+                "ip unnumbered Loopback0.0",
+            ],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_unnumbered_rendered(self) -> None:
+        """Rendered writes ip unnumbered with and without the interface."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "BRI0.0",
+                        "ipv4": [{"source_interface": {"name": "Loopback0.0"}}],
+                    },
+                    {
+                        "name": "Tunnel0.0",
+                        "ipv4": [{"source_interface": {"set": True}}],
+                    },
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "interface BRI0.0",
+            "ip unnumbered Loopback0.0",
+            "interface Tunnel0.0",
+            "ip unnumbered",
+        ]
+
+    def test_ix_l3_interfaces_unnumbered_rejects(self) -> None:
+        """An ip unnumbered that IX cannot hold as given fails the module in every state."""
+        cases = [
+            (
+                [{"address": "192.0.2.1/30"}, {"source_interface": {"set": True}}],
+                "cannot be given with an ipv4 address",
+            ),
+            (
+                [{"address": "192.0.2.1/30", "source_interface": {"set": True}}],
+                "cannot be given with an ipv4 address",
+            ),
+            (
+                [
+                    {"source_interface": {"name": "Loopback0.0"}},
+                    {"source_interface": {"set": True}},
+                ],
+                "more than once",
+            ),
+            (
+                [{"source_interface": {"name": "Loopback0.0"}, "secondary": False}],
+                "cannot be given with secondary in the same entry",
+            ),
+            (
+                [{"source_interface": {"set": True}, "mtu": 1400}],
+                "cannot be given with mtu in the same entry",
+            ),
+            ([{"source_interface": {"set": False}}], "set: false"),
+            (
+                [{"source_interface": {"name": "loopback0.0"}}],
+                "which IX shows as Loopback; write Loopback0.0",
+            ),
+            (
+                [{"source_interface": {"name": "usb-serial0.0"}}],
+                "which IX shows as USB-Serial; write USB-Serial0.0",
+            ),
+            (
+                [{"source_interface": {"name": "Loopback0.0 "}}],
+                "starts or ends with a space",
+            ),
+            (
+                [{"source_interface": {"name": "Loopback0.0", "set": True}}],
+                "both name and set",
+            ),
+            ([{"source_interface": {}}], "set address or source_interface"),
+        ]
+        for ipv4, message in cases:
+            for state in STATES:
+                with self.subTest(ipv4=ipv4, state=state):
+                    self._set_unnumbered([{"name": "BRI0.0", "ipv4": ipv4}], state)
+                    result = self.execute_module(failed=True)
+                    assert message in result["msg"]

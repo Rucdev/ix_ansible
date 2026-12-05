@@ -77,6 +77,31 @@ class L3InterfacesTemplate(NetworkTemplate):
             },
         },
         {
+            # The group is not called "name": the "name" of the interface line
+            # is shared with every line of the interface and would replace it.
+            "name": "ipv4.source_interface",
+            "getval": re.compile(
+                r"""\s+ip\sunnumbered
+                    (\s(?P<source>\S+))?
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ip unnumbered"
+            "{{ ' ' + ipv4.source_interface.name if ipv4.source_interface.name is defined else '' }}",
+            "result": {
+                "{{ name }}": {
+                    "ipv4": [
+                        {
+                            "source_interface": {
+                                "name": "{{ source }}",
+                                "set": "{{ True if source is undefined }}",
+                            },
+                        },
+                    ],
+                },
+            },
+        },
+        {
             "name": "ipv6.address",
             "getval": re.compile(
                 r"""\s+ipv6\saddress
