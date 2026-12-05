@@ -110,6 +110,26 @@ class TestIxFactsModule(TestIxModule):
         )
         assert "show running-config device" not in self.sent_commands()
 
+    def test_ix_facts_device_multigig(self) -> None:
+        """A device at 2500, 5000 or 10000 (IX2310, IX3315) does not make ix_facts fail."""
+        self.connection.configure_get.return_value = dedent("""\
+            device GigaEthernet0
+              speed 10000
+            !
+            device GigaEthernet1
+              speed 2500
+            !
+            device GigaEthernet2
+              speed 5000
+            !
+            """)
+        facts = self.gather(["device"])
+        assert facts["ansible_network_resources"]["device"] == [
+            {"name": "GigaEthernet0", "speed": "10000"},
+            {"name": "GigaEthernet1", "speed": "2500"},
+            {"name": "GigaEthernet2", "speed": "5000"},
+        ]
+
     def test_ix_facts_unknown_resource(self) -> None:
         """An unknown name fails, with or without an initial !."""
         for name in ("bogus", "!bogus"):

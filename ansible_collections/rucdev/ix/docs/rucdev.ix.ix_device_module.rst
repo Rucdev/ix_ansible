@@ -297,11 +297,15 @@ Parameters
                                     <li>10</li>
                                     <li>100</li>
                                     <li>1000</li>
+                                    <li>2500</li>
+                                    <li>5000</li>
+                                    <li>10000</li>
                                     <li>auto</li>
                         </ul>
                 </td>
                 <td>
                         <div>The speed of the device.</div>
+                        <div><code>2500</code> and <code>5000</code> are for IX2310 only, and <code>10000</code> is for IX3315 and IX2310 only. Other models reject them, and the module fails.</div>
                 </td>
             </tr>
 
