@@ -106,6 +106,113 @@ class TestIxL3InterfacesModule(TestIxModule):
                 result = self.execute_module(failed=True)
                 assert message in result["msg"]
 
+    def test_ix_l3_interfaces_ipv4_removal_order(self) -> None:
+        """IPv4 addresses are removed so that IX keeps what want has and rejects nothing.
+
+        IX replaces the primary when another one is set, and removes the
+        secondaries with the primary (verified on IX2215 10.11.18).
+        """
+        two = dedent("""\
+            interface BRI0.0
+              ip address 10.99.0.1/30
+              ip address 10.99.0.5/30 secondary
+            !
+            """)
+        three = dedent("""\
+            interface BRI0.0
+              ip address 10.99.0.1/30
+              ip address 10.99.0.5/30 secondary
+              ip address 10.99.0.9/30 secondary
+            !
+            """)
+        for running_config, args, commands in (
+            # primary and secondary swapped: nothing is removed
+            (
+                two,
+                {
+                    "config": [
+                        {
+                            "name": "BRI0.0",
+                            "ipv4": [
+                                {"address": "10.99.0.5/30"},
+                                {"address": "10.99.0.1/30", "secondary": True},
+                            ],
+                        },
+                    ],
+                    "state": "replaced",
+                },
+                [
+                    "interface BRI0.0",
+                    "ip address 10.99.0.5/30",
+                    "ip address 10.99.0.1/30 secondary",
+                ],
+            ),
+            # a new primary replaces the old one, which is not removed
+            (
+                two,
+                {
+                    "config": [
+                        {"name": "BRI0.0", "ipv4": [{"address": "10.99.0.9/30"}]},
+                    ],
+                    "state": "replaced",
+                },
+                [
+                    "interface BRI0.0",
+                    "ip address 10.99.0.9/30",
+                    "no ip address 10.99.0.5/30 secondary",
+                ],
+            ),
+            # a secondary becomes the primary, and the other secondary stays
+            (
+                three,
+                {
+                    "config": [
+                        {
+                            "name": "BRI0.0",
+                            "ipv4": [
+                                {"address": "10.99.0.5/30"},
+                                {"address": "10.99.0.9/30", "secondary": True},
+                            ],
+                        },
+                    ],
+                    "state": "replaced",
+                },
+                ["interface BRI0.0", "ip address 10.99.0.5/30"],
+            ),
+            # the secondaries are removed before the primary
+            (
+                three,
+                {"config": [{"name": "BRI0.0"}], "state": "deleted"},
+                [
+                    "interface BRI0.0",
+                    "no ip address 10.99.0.5/30 secondary",
+                    "no ip address 10.99.0.9/30 secondary",
+                    "no ip address 10.99.0.1/30",
+                ],
+            ),
+            (
+                three,
+                {
+                    "config": [
+                        {"name": "Loopback0.0", "ipv4": [{"address": "192.0.2.1/32"}]},
+                    ],
+                    "state": "overridden",
+                },
+                [
+                    "interface BRI0.0",
+                    "no ip address 10.99.0.5/30 secondary",
+                    "no ip address 10.99.0.9/30 secondary",
+                    "no ip address 10.99.0.1/30",
+                    "interface Loopback0.0",
+                    "ip address 192.0.2.1/32",
+                ],
+            ),
+        ):
+            with self.subTest(args=args):
+                self.execute_show_command.return_value = running_config
+                set_module_args(args)
+                self.execute_module(changed=True, commands=commands, sort=False)
+
     def test_ix_l3_interfaces_merged_invalid_address(self) -> None:
         """Merged rejects an invalid address before it sends any command."""
         self.execute_show_command.return_value = RUNNING_CONFIG
