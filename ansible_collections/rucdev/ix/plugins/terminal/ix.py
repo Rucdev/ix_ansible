@@ -28,6 +28,14 @@ class TerminalModule(TerminalBase):
 
     # IX error messages that mean a command failed. Add new ones as they are found.
     terminal_stderr_re: ClassVar[list] = [
+        # addresses that IX rejects in "ip address", "ipv6 address", "ip
+        # route" and "ipv6 route", such as a broadcast or multicast address
+        # (IX2215 10.11.18)
+        re.compile(rb"% Improper address"),
+        re.compile(rb"% Invalid address\."),
+        re.compile(rb"% Inconsistent address and mask"),
+        re.compile(rb"% Invalid destination prefix"),
+        re.compile(rb"% Invalid nexthop address"),
         re.compile(rb"% .* Invalid command\."),
         re.compile(rb"% .* -- Ambiguous command."),
         # Also matches the form with the range, such as "Out of range 1 to 30."

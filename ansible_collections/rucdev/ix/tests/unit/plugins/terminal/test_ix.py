@@ -13,6 +13,24 @@ from ansible_collections.rucdev.ix.plugins.terminal.ix import TerminalModule
 # from IX2215 (10.11.18). network_cli matches the last 256 bytes it received,
 # so the long one starts in the middle of the echoed command.
 REJECTED = {
+    # addresses that IX does not take: a broadcast address, an IPv6 address
+    # with an all-zero interface ID, a route with host bits in the
+    # destination, and a multicast destination or next hop
+    "improper_address": (
+        b"ip address 10.99.0.3/30\r\n% Improper address\r\nIX3(config-BRI0.0)# "
+    ),
+    "invalid_address": (
+        b"ipv6 address 2001:db8:99::/64\r\n% Invalid address.\r\nIX3(config-BRI0.0)# "
+    ),
+    "inconsistent_address_and_mask": (
+        b"ip route 10.98.0.1/24 Null0.0\r\n% Inconsistent address and mask\r\nIX3(config)# "
+    ),
+    "invalid_destination_prefix": (
+        b"ip route 224.0.0.0/24 Null0.0\r\n% Invalid destination prefix\r\nIX3(config)# "
+    ),
+    "invalid_nexthop_address": (
+        b"ip route 10.98.1.0/24 224.0.0.1\r\n% Invalid nexthop address\r\nIX3(config)# "
+    ),
     "out_of_range": b"ip mtu 100\r\n% 100  -- Out of range.\r\nIX2(config-GigaEthernet2.0)# ",
     "out_of_range_with_range": (
         b"keepalive 31 1\r\n% 31  -- Out of range 1 to 30.\r\nIX2(config-GigaEthernet1)# "
@@ -36,6 +54,8 @@ REJECTED = {
 ACCEPTED = {
     "ip_mtu": b"ip mtu 1400\r\nIX2(config-GigaEthernet2.0)# ",
     "description": b"description uplink to core\r\nIX2(config-GigaEthernet2.0)# ",
+    "ip_address_31": b"ip address 10.99.0.1/31\r\nIX3(config-BRI0.0)# ",
+    "ipv6_address_link_local": b"ipv6 address fe80::1/64\r\nIX3(config-BRI0.0)# ",
     "keepalive": b"keepalive 10 5\r\nIX2(config-GigaEthernet1)# ",
     "show_running_config_device": (
         b"show running-config device\r\ndevice GigaEthernet0\r\n!\r\n"
