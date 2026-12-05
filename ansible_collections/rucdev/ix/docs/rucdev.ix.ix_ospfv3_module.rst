@@ -81,6 +81,7 @@ Parameters
                 </td>
                 <td>
                         <div>OSPF area parameters</div>
+                        <div>IX adds <code>area &lt;area_id&gt;</code> by itself for the area of each <em>network</em>, and does not allow removing it while a network uses it. So with <em>state=replaced</em> or <em>state=overridden</em>, the module keeps such an area even when <em>areas</em> does not list it, and removes only its other settings.</div>
                 </td>
             </tr>
                                 <tr>
@@ -523,6 +524,7 @@ Parameters
                 <td>
                         <div>Setting of router id</div>
                         <div>A process restart is required for the settings to take effect</div>
+                        <div>IX cannot remove the router-id of an OSPFv3 process except by removing the process. So with <em>state=replaced</em> or <em>state=overridden</em>, a router-id that is not given is kept and the module returns a warning. Use <em>state=deleted</em> to remove it with the process.</div>
                 </td>
             </tr>
             <tr>
