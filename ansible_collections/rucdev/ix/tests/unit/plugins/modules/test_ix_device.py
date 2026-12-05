@@ -832,3 +832,88 @@ class TestIxDeviceModule(TestIxModule):
         )
         result = self.execute_module(failed=True)
         assert "required together" in result["msg"]
+
+    SPEED_1000_HALF = (
+        "GigaEthernet2: speed 1000 cannot be used with duplex half; IX does not "
+        "support the combination and keeps running at 1000 full"
+    )
+
+    def test_ix_device_speed_1000_duplex_half_fails(self) -> None:
+        """Speed 1000 with duplex half fails before sending anything (#149)."""
+        config = [{"name": "GigaEthernet2", "speed": "1000", "duplex": "half"}]
+        for state in ("merged", "replaced", "overridden", "rendered"):
+            with self.subTest(state=state):
+                set_module_args({"config": config, "state": state})
+                result = self.execute_module(failed=True)
+                assert result["msg"] == self.SPEED_1000_HALF
+
+    def test_ix_device_speed_1000_duplex_half_merged_with_device(self) -> None:
+        """Merged fails when the value on the device makes the combination (#149)."""
+        self.get_data.return_value = dedent("""\
+            device GigaEthernet2
+              port 1 speed 1000
+              port 1 duplex full
+            !
+            device GigaEthernet1
+              duplex half
+            !
+            """)
+        configs = {
+            "duplex half onto speed 1000": {"name": "GigaEthernet2", "duplex": "half"},
+            "speed 1000 onto duplex half": {"name": "GigaEthernet1", "speed": "1000"},
+        }
+        for name, entry in configs.items():
+            with self.subTest(config=name):
+                set_module_args({"config": [entry], "state": "merged"})
+                result = self.execute_module(failed=True)
+                assert result["msg"].startswith(f"{entry['name']}: speed 1000")
+
+    def test_ix_device_speed_1000_duplex_half_merged_other_settings(self) -> None:
+        """Merged of other settings works on a device that has the combination."""
+        self.get_data.return_value = dedent("""\
+            device GigaEthernet2
+              speed 1000
+              duplex half
+            !
+            """)
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet2", "output_buffer": 100}],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "output-buffer 100"],
+        )
+
+    def test_ix_device_speed_1000_duplex_half_replaced_other_values(self) -> None:
+        """Replaced checks only want: setting duplex half and removing speed 1000 is fine."""
+        self.get_data.return_value = dedent("""\
+            device GigaEthernet2
+              speed 1000
+              duplex full
+            !
+            """)
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet2", "duplex": "half"}],
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "duplex half", "no speed 1000"],
+        )
+
+    def test_ix_device_speed_1000_duplex_half_deleted(self) -> None:
+        """Deleted does not check the values; it removes them."""
+        set_module_args(
+            {
+                "config": [
+                    {"name": "GigaEthernet2", "speed": "1000", "duplex": "half"},
+                ],
+                "state": "deleted",
+            },
+        )
+        self.execute_module(changed=True)

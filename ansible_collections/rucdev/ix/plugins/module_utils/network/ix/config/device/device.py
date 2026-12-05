@@ -135,6 +135,26 @@ class Device(ResourceModule):
                     msg=f"keepalive of {want['name']} cannot have down_notification_time and down_notification_count when enabled is false",
                 )
 
+    def _validate_speed_duplex(self, want: dict) -> None:
+        """Fail if the given speed or duplex makes speed 1000 and duplex half.
+
+        IX keeps the two lines but warns "Speed 1000 and duplex HALF are NOT
+        supported" and runs at 1000 full, so the setting would silently not
+        take effect. With merged, want already has the values of the device;
+        an entry that gives neither speed nor duplex is not checked, so that
+        other settings can still be merged onto such a device.
+        """
+        given = any(
+            entry["name"] == want.get("name")
+            and ("speed" in entry or "duplex" in entry)
+            for entry in self.want
+        )
+        if given and want.get("speed") == "1000" and want.get("duplex") == "half":
+            self._module.fail_json(
+                msg=f"{want['name']}: speed 1000 cannot be used with duplex half; IX "
+                "does not support the combination and keeps running at 1000 full",
+            )
+
     @staticmethod
     def _merge_keepalive(have_ka: dict | None, want_ka: dict) -> dict:
         """Return the keepalive that merged leaves.
@@ -181,6 +201,7 @@ class Device(ResourceModule):
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
+        self._validate_speed_duplex(want)
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
         self._compare_keepalive(want, have)
