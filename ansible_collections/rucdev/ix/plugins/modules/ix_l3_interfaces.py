@@ -110,7 +110,11 @@ options:
                 description: Insert default route.
                 type: bool
           anycast:
-            description: Configure as an anycast
+            description:
+              - Configure as an anycast
+              - IX rejects an address while the interface has the same address with another anycast.
+                I(state=replaced) and I(state=overridden) remove the address and set it again.
+                With I(state=merged), which removes nothing, the task fails.
             type: bool
           eui:
             description: Use eui-64 interface identifier

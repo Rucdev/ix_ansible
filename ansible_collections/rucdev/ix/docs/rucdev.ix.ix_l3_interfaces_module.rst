@@ -219,6 +219,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configure as an anycast</div>
+                        <div>IX rejects an address while the interface has the same address with another anycast. <em>state=replaced</em> and <em>state=overridden</em> remove the address and set it again. With <em>state=merged</em>, which removes nothing, the task fails.</div>
                 </td>
             </tr>
             <tr>

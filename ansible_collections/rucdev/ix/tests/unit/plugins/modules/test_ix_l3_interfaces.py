@@ -371,6 +371,64 @@ class TestIxL3InterfacesModule(TestIxModule):
                 set_module_args(args)
                 self.execute_module(changed=True, commands=commands, sort=False)
 
+    def test_ix_l3_interfaces_ipv6_anycast_change(self) -> None:
+        """A change of anycast removes the address and sets it again.
+
+        IX rejects the address while the interface has it, and "no ipv6
+        address" removes it only with the same anycast (verified on IX2215
+        10.11.18). Merged removes nothing, so it sends the line for IX to
+        reject.
+        """
+        plain = "interface BRI0.0\n  ipv6 address 2001:db8:99::1/64\n!\n"
+        anycast = "interface BRI0.0\n  ipv6 address 2001:db8:99::1/64 anycast\n!\n"
+        for running_config, entry, state, commands in (
+            (
+                plain,
+                {"address": "2001:db8:99::1/64", "anycast": True},
+                "replaced",
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address 2001:db8:99::1/64",
+                    "ipv6 address 2001:db8:99::1/64 anycast",
+                ],
+            ),
+            (
+                anycast,
+                {"address": "2001:db8:99::1/64"},
+                "overridden",
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address 2001:db8:99::1/64 anycast",
+                    "ipv6 address 2001:db8:99::1/64",
+                ],
+            ),
+            (
+                plain,
+                {"address": "2001:db8:99::1/64", "anycast": True},
+                "merged",
+                ["interface BRI0.0", "ipv6 address 2001:db8:99::1/64 anycast"],
+            ),
+        ):
+            with self.subTest(entry=entry, state=state):
+                self.execute_show_command.return_value = running_config
+                set_module_args(
+                    {"config": [{"name": "BRI0.0", "ipv6": [entry]}], "state": state},
+                )
+                self.execute_module(changed=True, commands=commands, sort=False)
+        # anycast false is the same as no anycast, and merged keeps the
+        # anycast of the device when want leaves it out
+        for running_config, entry, state in (
+            (plain, {"address": "2001:db8:99::1/64", "anycast": False}, "replaced"),
+            (plain, {"address": "2001:db8:99::1/64", "anycast": False}, "merged"),
+            (anycast, {"address": "2001:db8:99::1/64"}, "merged"),
+        ):
+            with self.subTest(entry=entry, state=state):
+                self.execute_show_command.return_value = running_config
+                set_module_args(
+                    {"config": [{"name": "BRI0.0", "ipv6": [entry]}], "state": state},
+                )
+                self.execute_module(changed=False, commands=[])
+
     def test_ix_l3_interfaces_merged_invalid_address(self) -> None:
         """Merged rejects an invalid address before it sends any command."""
         self.execute_show_command.return_value = RUNNING_CONFIG
