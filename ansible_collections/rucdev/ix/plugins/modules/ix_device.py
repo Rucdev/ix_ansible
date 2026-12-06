@@ -79,6 +79,11 @@ options:
       duplex:
         description:
           - The duplex mode of the device.
+          - C(half) cannot be used with I(speed=1000). The module fails if the
+            I(speed) or I(duplex) given would leave the device with both (with
+            I(state=merged), counting the value already on the device). IX accepts
+            them but warns that the combination is not supported, and keeps running
+            at 1000 full.
         type: str
         choices:
           - auto
@@ -152,6 +157,7 @@ options:
           - The speed of the device.
           - C(2500) and C(5000) are for IX2310 only, and C(10000) is for IX3315 and
             IX2310 only. Other models reject them, and the module fails.
+          - C(1000) cannot be used with I(duplex=half); see I(duplex).
         type: str
         choices:
           - "10"
