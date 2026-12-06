@@ -81,6 +81,7 @@ Parameters
                 </td>
                 <td>
                         <div>OSPF area parameters</div>
+                        <div>IX adds <code>area &lt;area_id&gt;</code> by itself for the area of each <em>network</em>, and does not allow removing it while a network uses it. So with <em>state=replaced</em> or <em>state=overridden</em>, the module keeps such an area even when <em>areas</em> does not list it, and removes only its other settings.</div>
                 </td>
             </tr>
                                 <tr>
@@ -117,6 +118,7 @@ Parameters
                 </td>
                 <td>
                         <div>The default cost vaule of area</div>
+                        <div>Can be used only for a stub area (<em>stub</em>), and the module fails otherwise. IX does not keep the default cost of a normal area, and for an NSSA it sets the <em>nssa.default_metric</em> instead, so use that for an NSSA.</div>
                 </td>
             </tr>
             <tr>
@@ -346,6 +348,7 @@ Parameters
                 </td>
                 <td>
                         <div>Do not send summary LSA to stub area</div>
+                        <div><code>true</code> also makes the area a stub area, as <em>set</em> does.</div>
                 </td>
             </tr>
             <tr>

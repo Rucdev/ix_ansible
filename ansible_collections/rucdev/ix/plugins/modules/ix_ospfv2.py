@@ -34,6 +34,11 @@ options:
           areas:
             description:
               - OSPF area parameters
+              - IX adds C(area <area_id>) by itself for the area of each I(network),
+                and does not allow removing it while a network uses it. So with
+                I(state=replaced) or I(state=overridden), the module keeps such an
+                area even when I(areas) does not list it, and removes only its
+                other settings.
             type: list
             elements: dict
             suboptions:
@@ -44,6 +49,10 @@ options:
               default_cost:
                 description:
                   - The default cost vaule of area
+                  - Can be used only for a stub area (I(stub)), and the module
+                    fails otherwise. IX does not keep the default cost of a
+                    normal area, and for an NSSA it sets the I(nssa.default_metric)
+                    instead, so use that for an NSSA.
                 type: int
               nssa:
                 description:
@@ -89,7 +98,9 @@ options:
                     description: Enable a stub area
                     type: bool
                   no_summary:
-                    description: Do not send summary LSA to stub area
+                    description:
+                      - Do not send summary LSA to stub area
+                      - C(true) also makes the area a stub area, as I(set) does.
                     type: bool
               virtual_links:
                 description:

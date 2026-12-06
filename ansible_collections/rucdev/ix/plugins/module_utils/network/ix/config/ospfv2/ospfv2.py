@@ -78,6 +78,9 @@ class Ospfv2(ResourceModule):
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
 
+        if self.state != "deleted":
+            self._validate_default_cost(wantd)
+
         # if state is deleted, empty out wantd and set haved to wantd
         if self.state == "deleted":
             haved = {k: v for k, v in haved.items() if k in wantd or not wantd}
@@ -103,13 +106,44 @@ class Ospfv2(ResourceModule):
             self._list_to_dict(processes)
         return processes
 
+    def _validate_default_cost(self, processes: dict) -> None:
+        """Fail if default_cost is given for an area that is not a stub area.
+
+        IX accepts "area N default-cost" for any area, but it keeps the value
+        only for a stub area: a normal area does not show it, and an NSSA
+        shows it as its "nssa ... default-metric". Either way the module
+        would send it on every run.
+        """
+        for pid, proc in processes.items():
+            for area_id, area in proc.get("areas", {}).items():
+                if area.get("default_cost") is None or area.get("stub"):
+                    continue
+                if area.get("nssa"):
+                    reason = (
+                        "on an NSSA, IX sets it as the nssa default-metric; "
+                        "use nssa.default_metric instead"
+                    )
+                else:
+                    reason = "IX does not keep it for a normal area"
+                self._module.fail_json(
+                    msg=f"process {pid} area {area_id}: default_cost can be used only for a "
+                    f"stub area ({reason})",
+                )
+
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
-        if want != have:
-            self.addcmd(want or have, "pid", negate=False)
-            self.compare(parsers=self.parsers, want=want, have=have)
-            self._complex_compare(want=want, have=have)
-            self._areas_compare(want, have)
+        begin = len(self.commands)
+        self.compare(parsers=self.parsers, want=want, have=have)
+        self._complex_compare(want=want, have=have)
+        self._areas_compare(want, have)
+        # want can differ from have with nothing to send (have has the area
+        # that IX adds for a network), so the process line is sent only
+        # before other commands, or to create the process.
+        if len(self.commands) != begin or not have:
+            self.commands.insert(
+                begin,
+                self._tmplt.render(want or have, "pid", negate=False),
+            )
 
     def _complex_compare(self, want: dict, have: dict) -> None:
         complex_parsers = ["network", "passive_interfaces", "nssa_ranges"]
@@ -119,13 +153,12 @@ class Ospfv2(ResourceModule):
             for key, wanting in wdist.items():
                 haveing = hdist.pop(key, {})
                 if wanting != haveing:
-                    # IX identifies an nssa-range by its prefix and rejects
-                    # re-registering it ("This range is already registered."),
-                    # so the existing entry must always be removed first.
-                    if haveing and (
-                        self.state in ["overridden", "replaced"]
-                        or _parser == "nssa_ranges"
-                    ):
+                    # IX identifies a network by its address and an
+                    # nssa-range by its prefix, and rejects registering them
+                    # again with other values ("This network is already
+                    # registered.", "This range is already registered."), so
+                    # the existing entry must be removed first in every state.
+                    if haveing:
                         self.addcmd(haveing, _parser, negate=True)
                     self.addcmd(wanting, _parser, negate=False)
             for haveing in hdist.values():
@@ -134,10 +167,29 @@ class Ospfv2(ResourceModule):
     def _areas_compare(self, want: dict, have: dict) -> None:
         wareas = want.get("areas", {})
         hareas = have.get("areas", {})
+        # IX adds "area N" by itself for the area of a network and rejects
+        # "no area N" while a network uses it ("Area contains some interfaces
+        # or virtual-links."), so such an area is kept without its options.
+        in_use = {entry.get("area") for entry in want.get("network", {}).values()}
         for name, entry in wareas.items():
             self._area_compare(want=entry, have=hareas.pop(name, {}))
-        for entry in hareas.values():
-            self._area_compare(want={}, have=entry)
+        for name, entry in hareas.items():
+            if name in in_use:
+                self._area_compare(want={"area_id": name}, have=entry)
+            else:
+                self._area_remove(have=entry)
+
+    def _area_remove(self, have: dict) -> None:
+        """Remove an area that is not wanted.
+
+        "no area N" also removes the stub, nssa and default-cost settings of
+        the area, and IX rejects removing them afterwards ("Area not found.").
+        But the area's ranges stay in the running-config, and IX rejects
+        "no area N" while the area has virtual-links, so those are removed
+        first.
+        """
+        self._area_complex_compare(want={}, have=have, area_id=have["area_id"])
+        self.addcmd(have, "area_id", negate=True)
 
     def _area_compare(self, want: dict, have: dict) -> None:
         parsers = [
@@ -147,7 +199,11 @@ class Ospfv2(ResourceModule):
             "default_cost",
         ]
         self.compare(parsers=parsers, want=want, have=have)
-        self._area_complex_compare(want, have, want.get("area_id"))
+        self._area_complex_compare(
+            want,
+            have,
+            want.get("area_id") or have.get("area_id"),
+        )
 
     def _area_complex_compare(
         self,
@@ -168,11 +224,13 @@ class Ospfv2(ResourceModule):
                         self.addcmd(haveing, _parser, negate=True)
                     self.addcmd(wanting, _parser, negate=False)
             for haveing in haver.values():
+                haveing["area_id"] = area_id
                 self.addcmd(haveing, _parser, negate=True)
 
     def _list_to_dict(self, param: dict) -> None:
         for proc in param.values():
             for area in proc.get("areas", []):
+                self._normalize_stub(area)
                 area["ranges"] = {
                     entry["address"]: entry for entry in area.get("ranges", [])
                 }
@@ -196,3 +254,18 @@ class Ospfv2(ResourceModule):
                 proc["nssa_ranges"] = {
                     entry["range"]: entry for entry in proc["nssa_ranges"]
                 }
+
+    @staticmethod
+    def _normalize_stub(area: dict) -> None:
+        """Give stub the form the parser returns for "area N stub [no-summary]".
+
+        no_summary implies a stub area ("area N stub no-summary"), and
+        no_summary false is the same as leaving it out.
+        """
+        stub = area.get("stub")
+        if not stub:
+            return
+        if stub.get("no_summary"):
+            area["stub"] = {"set": True, "no_summary": True}
+        elif stub.get("set"):
+            area["stub"] = {"set": True}
