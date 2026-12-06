@@ -381,3 +381,258 @@ class TestIxOspfv3Module(TestIxModule):
         ]
         result = self.execute_module(changed=False)
         assert sorted(result["rendered"]) == sorted(commands)
+
+    def _process(self, **options: object) -> dict:
+        """Return a config with process 99 and the given options."""
+        return {"processes": [{"process_id": 99, **options}]}
+
+    def _execute_with_warnings(self, **kwargs: object) -> list:
+        """Run execute_module and return the warnings of the module.
+
+        ansible.netcommon 8 emits the warnings of a resource module through
+        module.warn() and drops them from the result; older versions return
+        them in the result.
+        """
+        with patch("ansible.module_utils.basic.AnsibleModule.warn") as warn:
+            result = self.execute_module(**kwargs)
+        warnings = list(result.get("warnings", []))
+        warnings += [call.args[0] for call in warn.call_args_list]
+        return warnings
+
+    def test_ix_ospfv3_replaced_keeps_router_id(self) -> None:
+        """Replaced keeps a router-id that is not given and warns (#145)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              router-id 10.255.0.1
+            !
+            """)
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(passive_interfaces=["GigaEthernet2.0"]),
+                        "state": state,
+                    },
+                )
+                warnings = self._execute_with_warnings(
+                    changed=True,
+                    commands=[
+                        "ipv6 router ospf 99",
+                        "passive-interface GigaEthernet2.0",
+                    ],
+                )
+                assert any(
+                    "process 99: router-id 10.255.0.1 is kept" in w for w in warnings
+                ), warnings
+
+    def test_ix_ospfv3_replaced_keeps_router_id_idempotent(self) -> None:
+        """Replaced without router_id changes nothing on the second run (#145)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              router-id 10.255.0.1
+              passive-interface GigaEthernet2.0
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(passive_interfaces=["GigaEthernet2.0"]),
+                "state": "replaced",
+            },
+        )
+        warnings = self._execute_with_warnings(changed=False, commands=[])
+        assert len(warnings) == 1, warnings
+
+    def test_ix_ospfv3_replaced_changes_router_id(self) -> None:
+        """Replaced sets another router-id without removing the old one."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              router-id 10.255.0.1
+            !
+            """)
+        set_module_args(
+            {"config": self._process(router_id="10.255.0.2"), "state": "replaced"},
+        )
+        warnings = self._execute_with_warnings(
+            changed=True,
+            commands=["ipv6 router ospf 99", "router-id 10.255.0.2"],
+        )
+        assert not warnings
+
+    def test_ix_ospfv3_replaced_removes_area(self) -> None:
+        """Replaced removes an area with "no area N" only (#146)."""
+        configs = {
+            "stub and default-cost": """\
+                ipv6 router ospf 99
+                  area 1 default-cost 5
+                  area 1 stub
+                  router-id 10.255.0.1
+                !
+                """,
+            "range": """\
+                ipv6 router ospf 99
+                  area 1
+                  area 1 range 2001:db8:98::/48
+                  area 1 range 2001:db8:97::/48 not-advertise
+                  router-id 10.255.0.1
+                !
+                """,
+        }
+        for name, config in configs.items():
+            with self.subTest(have=name):
+                self.execute_show_command.return_value = dedent(config)
+                set_module_args(
+                    {
+                        "config": self._process(router_id="10.255.0.1"),
+                        "state": "replaced",
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=["ipv6 router ospf 99", "no area 1"],
+                )
+
+    def test_ix_ospfv3_replaced_removes_range(self) -> None:
+        """Replaced removes a range of a kept area with the area ID (#146)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              area 1
+              area 1 range 2001:db8:98::/48
+              area 1 range 2001:db8:97::/48 not-advertise
+              router-id 10.255.0.1
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    router_id="10.255.0.1",
+                    areas=[
+                        {
+                            "area_id": "1",
+                            "ranges": [{"address": "2001:db8:98::/48"}],
+                        },
+                    ],
+                ),
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ipv6 router ospf 99",
+                "no area 1 range 2001:db8:97::/48 not-advertise",
+            ],
+        )
+
+    def test_ix_ospfv3_merged_network_area_change(self) -> None:
+        """Merged removes a network before adding it to another area (#147)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              area 0
+              network GigaEthernet2.0 area 0
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    network=[{"interface": "GigaEthernet2.0", "area": "1"}],
+                ),
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "ipv6 router ospf 99",
+                "no network GigaEthernet2.0 area 0",
+                "network GigaEthernet2.0 area 1",
+            ],
+        )
+
+    def test_ix_ospfv3_replaced_keeps_area_of_network(self) -> None:
+        """Replaced keeps the area line that IX adds for a network (#148)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              area 0
+              network GigaEthernet2.0 area 0
+              router-id 10.255.0.1
+            !
+            """)
+        config = self._process(
+            router_id="10.255.0.1",
+            network=[{"interface": "GigaEthernet2.0", "area": "0"}],
+        )
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": config, "state": state})
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_replaced_area_of_network_loses_options(self) -> None:
+        """Replaced removes the options of an area in use, but not the area (#148)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              area 1 stub
+              network GigaEthernet2.0 area 1
+              router-id 10.255.0.1
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    router_id="10.255.0.1",
+                    network=[{"interface": "GigaEthernet2.0", "area": "1"}],
+                ),
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["ipv6 router ospf 99", "no area 1 stub"],
+        )
+
+    STUB_CONFIG = dedent("""\
+        ipv6 router ospf 99
+          area 1 stub
+          area 2 stub no-summary
+          router-id 10.255.0.1
+        !
+        """)
+
+    def test_ix_ospfv3_stub_gathered(self) -> None:
+        """Gathered reads a stub area with no-summary as set and no_summary."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["areas"] == [
+            {"area_id": "1", "stub": {"set": True}},
+            {"area_id": "2", "stub": {"set": True, "no_summary": True}},
+        ]
+
+    def test_ix_ospfv3_stub_idempotent(self) -> None:
+        """Giving the stub settings of the device changes nothing."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        written = {
+            "as gathered": ({"set": True}, {"set": True, "no_summary": True}),
+            "other forms": (
+                {"set": True, "no_summary": False},
+                {"no_summary": True},
+            ),
+        }
+        for name, (stub1, stub2) in written.items():
+            areas = [
+                {"area_id": "1", "stub": stub1},
+                {"area_id": "2", "stub": stub2},
+            ]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(written=name, state=state):
+                    set_module_args(
+                        {
+                            "config": self._process(
+                                router_id="10.255.0.1",
+                                areas=areas,
+                            ),
+                            "state": state,
+                        },
+                    )
+                    self.execute_module(changed=False, commands=[])

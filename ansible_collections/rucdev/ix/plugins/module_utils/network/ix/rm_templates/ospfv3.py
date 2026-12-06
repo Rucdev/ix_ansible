@@ -169,7 +169,7 @@ class Ospfv3Template(NetworkTemplate):
                             "{{ area_id }}": {
                                 "area_id": "{{ area_id }}",
                                 "stub": {
-                                    "set": "{{ True if stub is defined and no_sum is undefined }}",
+                                    "set": "{{ True if stub is defined }}",
                                     "no_summary": "{{ True if no_sum is defined }}",
                                 },
                             },
