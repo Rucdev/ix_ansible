@@ -45,6 +45,23 @@ REJECTED = {
         + b"x" * 80
         + b"  -- String too long.\r\nIX2(config-GigaEthernet2.0)# "
     ),
+    # "no ip address" for an address that the interface does not have
+    "address_not_assigned": (
+        b"no ip address 10.99.0.9/30\r\n% 10.99.0.9 is not assigned on BRI0.0\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
+    # a secondary, or its removal, on an interface without a primary
+    "secondary_without_primary": (
+        b"ip address 10.99.0.1/30 secondary\r\n"
+        b"% Secondary addresses not allowed without primary address\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
+    # the primary given as a secondary
+    "primary_as_secondary": (
+        b"no ip address 10.99.0.5/30 secondary\r\n"
+        b"% 10.99.0.5 is assigned as primary address on BRI0.0\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
     "invalid_command": (
         b"show nonexistent\r\n% nonexistent  -- Invalid command.\r\nIX2(config)# "
     ),
@@ -53,6 +70,7 @@ REJECTED = {
 # Responses to accepted lines, received the same way.
 ACCEPTED = {
     "ip_mtu": b"ip mtu 1400\r\nIX2(config-GigaEthernet2.0)# ",
+    "ip_address_secondary": b"ip address 10.99.0.5/30 secondary\r\nIX3(config-BRI0.0)# ",
     "description": b"description uplink to core\r\nIX2(config-GigaEthernet2.0)# ",
     "ip_address_31": b"ip address 10.99.0.1/31\r\nIX3(config-BRI0.0)# ",
     "ipv6_address_link_local": b"ipv6 address fe80::1/64\r\nIX3(config-BRI0.0)# ",

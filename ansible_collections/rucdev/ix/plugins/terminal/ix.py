@@ -38,6 +38,12 @@ class TerminalModule(TerminalBase):
         re.compile(rb"% Invalid nexthop address"),
         re.compile(rb"% .* Invalid command\."),
         re.compile(rb"% .* -- Ambiguous command."),
+        # address lines that IX rejects (IX2215 10.11.18): "no ip address" for
+        # an address the interface does not have, a secondary or its removal
+        # on an interface without a primary, and the primary as a secondary
+        re.compile(rb"% .* is not assigned on "),
+        re.compile(rb"% Secondary addresses not allowed without primary address"),
+        re.compile(rb"% .* is assigned as primary address on "),
         # Also matches the form with the range, such as "Out of range 1 to 30."
         re.compile(rb"% .* -- Out of range"),
         re.compile(rb"% .* -- String too long\."),
