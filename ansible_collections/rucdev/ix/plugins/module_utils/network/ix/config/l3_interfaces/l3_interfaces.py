@@ -106,8 +106,11 @@ class L3Interfaces(ResourceModule):
         for afi in ("ipv4", "ipv6"):
             wacls = want.pop(afi, {})
             hacls = have.pop(afi, {})
+            begin = len(self.commands)
             self._compare_primaries(afi, wacls, hacls)
             self._compare_secondaries(afi, wacls, hacls)
+            additions = self.commands[begin:]
+            del self.commands[begin:]
             # remove remaining items in have for replaced
             # these can be subnets that are no longer used
             # or secondaries that have moved to primary
@@ -119,6 +122,12 @@ class L3Interfaces(ResourceModule):
             for entry in hacls.values():
                 self.validate_ips(afi, have=entry)
                 self.compare(parsers=self.parsers, want={}, have={afi: entry})
+            # Send the removals before the additions, as cisco.ios does. IX
+            # rejects an IPv6 address while the interface still has the same
+            # address, with another prefix length for example (IX2215
+            # 10.11.18). The IPv4 addresses that IX replaces by itself are not
+            # among the removals (see _ipv4_removals).
+            self.commands.extend(additions)
 
     @staticmethod
     def _ipv4_removals(wacls: dict, hacls: dict) -> dict:

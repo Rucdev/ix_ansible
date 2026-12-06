@@ -31,6 +31,17 @@ REJECTED = {
     "invalid_nexthop_address": (
         b"ip route 10.98.1.0/24 224.0.0.1\r\n% Invalid nexthop address\r\nIX3(config)# "
     ),
+    # an IPv6 address that the interface already has with another prefix
+    # length, and one whose prefix another interface has
+    "ipv6_address_assigned": (
+        b"ipv6 address 2001:db8:99::1/48\r\n% 2001:db8:99::1/64 is assigned to BRI0.0.\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
+    "ipv6_same_prefix": (
+        b"ipv6 address 2001:db8:99::2/64\r\n"
+        b"% 2001:db8:99::1/64 on BRI0.0 has the same prefix.\r\n"
+        b"IX3(config-USB-Serial0.0)# "
+    ),
     "out_of_range": b"ip mtu 100\r\n% 100  -- Out of range.\r\nIX2(config-GigaEthernet2.0)# ",
     "out_of_range_with_range": (
         b"keepalive 31 1\r\n% 31  -- Out of range 1 to 30.\r\nIX2(config-GigaEthernet1)# "

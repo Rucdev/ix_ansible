@@ -92,6 +92,12 @@ options:
           address:
             description:
               - Configures the IPv6 address for Interface.
+              - Write the address in the form that IX shows, such as C(2001:db8:99::1/64) rather than
+                C(2001:db8:99:0::1/64). The address is compared as written, and IX stores it in its own
+                form, so an address written another way is removed and set again on every run.
+              - IX rejects an address while the interface has the same address with another prefix
+                length or written another way. I(state=replaced) and I(state=overridden) remove the
+                old address first. With I(state=merged), which removes nothing, the task fails.
             type: str
           autoconfig:
             description: Obtain address using auto-configuration.

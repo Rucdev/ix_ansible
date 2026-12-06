@@ -196,6 +196,8 @@ Parameters
                 </td>
                 <td>
                         <div>Configures the IPv6 address for Interface.</div>
+                        <div>Write the address in the form that IX shows, such as <code>2001:db8:99::1/64</code> rather than <code>2001:db8:99:0::1/64</code>. The address is compared as written, and IX stores it in its own form, so an address written another way is removed and set again on every run.</div>
+                        <div>IX rejects an address while the interface has the same address with another prefix length or written another way. <em>state=replaced</em> and <em>state=overridden</em> remove the old address first. With <em>state=merged</em>, which removes nothing, the task fails.</div>
                 </td>
             </tr>
             <tr>

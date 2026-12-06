@@ -183,7 +183,8 @@ class TestIxL3InterfacesModule(TestIxModule):
                     "ip address 10.99.0.1/30 secondary",
                 ],
             ),
-            # a new primary replaces the old one, which is not removed
+            # a new primary replaces the old one, which is not removed; the
+            # secondary that want does not have is removed first
             (
                 two,
                 {
@@ -194,8 +195,8 @@ class TestIxL3InterfacesModule(TestIxModule):
                 },
                 [
                     "interface BRI0.0",
-                    "ip address 10.99.0.9/30",
                     "no ip address 10.99.0.5/30 secondary",
+                    "ip address 10.99.0.9/30",
                 ],
             ),
             # a secondary becomes the primary, and the other secondary stays
@@ -261,6 +262,24 @@ class TestIxL3InterfacesModule(TestIxModule):
                 },
                 ["interface BRI0.0", "ip address 10.99.0.1/30 secondary"],
             ),
+            # only the prefix length of the primary changes: IX replaces it and
+            # keeps the secondary, so nothing is removed
+            (
+                two,
+                {
+                    "config": [
+                        {
+                            "name": "BRI0.0",
+                            "ipv4": [
+                                {"address": "10.99.0.1/31"},
+                                {"address": "10.99.0.5/30", "secondary": True},
+                            ],
+                        },
+                    ],
+                    "state": "replaced",
+                },
+                ["interface BRI0.0", "ip address 10.99.0.1/31"],
+            ),
             # a secondary becomes the primary with another prefix length: IX
             # rejects "no ip address 10.99.0.1/29 secondary" for the primary
             (
@@ -272,6 +291,79 @@ class TestIxL3InterfacesModule(TestIxModule):
                     "state": "replaced",
                 },
                 ["interface BRI0.0", "ip address 10.99.0.1/30"],
+            ),
+        ):
+            with self.subTest(args=args):
+                self.execute_show_command.return_value = running_config
+                set_module_args(args)
+                self.execute_module(changed=True, commands=commands, sort=False)
+
+    def test_ix_l3_interfaces_ipv6_removal_first(self) -> None:
+        """IPv6 addresses that want does not have are removed before the new ones are set.
+
+        IX rejects an IPv6 address while the interface has the same address
+        with another prefix length or written another way, and stores the
+        address in its own form (verified on IX2215 10.11.18).
+        """
+        running_config = dedent("""\
+            interface BRI0.0
+              ipv6 address 2001:db8:99::1/64
+            !
+            """)
+        for args, commands in (
+            # another prefix length
+            (
+                {
+                    "config": [
+                        {"name": "BRI0.0", "ipv6": [{"address": "2001:db8:99::1/48"}]},
+                    ],
+                    "state": "replaced",
+                },
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address 2001:db8:99::1/64",
+                    "ipv6 address 2001:db8:99::1/48",
+                ],
+            ),
+            (
+                {
+                    "config": [
+                        {"name": "BRI0.0", "ipv6": [{"address": "2001:db8:99::1/48"}]},
+                    ],
+                    "state": "overridden",
+                },
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address 2001:db8:99::1/64",
+                    "ipv6 address 2001:db8:99::1/48",
+                ],
+            ),
+            # the same address written another way is compared as written
+            (
+                {
+                    "config": [
+                        {
+                            "name": "BRI0.0",
+                            "ipv6": [{"address": "2001:db8:99:0::1/64"}],
+                        },
+                    ],
+                    "state": "replaced",
+                },
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address 2001:db8:99::1/64",
+                    "ipv6 address 2001:db8:99:0::1/64",
+                ],
+            ),
+            # merged only adds; IX rejects the address
+            (
+                {
+                    "config": [
+                        {"name": "BRI0.0", "ipv6": [{"address": "2001:db8:99::1/48"}]},
+                    ],
+                    "state": "merged",
+                },
+                ["interface BRI0.0", "ipv6 address 2001:db8:99::1/48"],
             ),
         ):
             with self.subTest(args=args):
