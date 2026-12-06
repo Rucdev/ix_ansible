@@ -181,16 +181,17 @@ class OspfInterfaces(ResourceModule):
                 del_list[intf.get("name")] = {}
             return del_list
 
+        # An interface without address_family stays in, with no settings, so
+        # that replaced removes all of its OSPF settings.
         list_to_dict = {}
         for intf in entry:
-            if intf.get("address_family"):
-                list_to_dict[intf.get("name")] = self.process_list_attr(intf)
+            list_to_dict[intf.get("name")] = self.process_list_attr(intf)
         return list_to_dict
 
     def process_list_attr(self, add_fam: dict) -> dict:
         """Return the address families of an interface keyed by AFI."""
         item = {}
-        for entry in add_fam.get("address_family", []):
+        for entry in add_fam.get("address_family") or []:
             ag = dict(entry)
             for attr, keys in NEIGHBOR_KEYS.items():
                 if ag.get(attr):

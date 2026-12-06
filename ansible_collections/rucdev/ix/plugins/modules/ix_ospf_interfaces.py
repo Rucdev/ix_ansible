@@ -26,7 +26,10 @@ options:
         type: str
         required: true
       address_family:
-        description: OSPF interfaces settings on the interfaces in addres-family context.
+        description:
+          - OSPF interfaces settings on the interfaces in addres-family context.
+          - With I(state=replaced), an interface given without I(address_family)
+            loses all of its OSPF settings.
         type: list
         elements: dict
         suboptions:
