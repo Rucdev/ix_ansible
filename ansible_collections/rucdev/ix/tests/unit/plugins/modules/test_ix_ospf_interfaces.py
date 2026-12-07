@@ -17,6 +17,7 @@ from ansible.module_utils.common.parameters import remove_values
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospf_interfaces
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    LITERAL_LIKE_NAMES,
     AnsibleExitJsonError,
     set_module_args,
 )
@@ -1262,3 +1263,38 @@ class TestIxOspfInterfacesModule(TestIxModule):
         ]
         with patch.object(AnsibleModule, "exit_json", exit_json_no_log):
             self.execute_module(changed=True, commands=commands, sort=False)
+
+    def test_ix_ospf_interfaces_authentication_key_literal_like(self) -> None:
+        """A key that Python reads as a value is read as written (#150)."""
+        for key in LITERAL_LIKE_NAMES:
+            with self.subTest(key=key):
+                config = dedent(f"""\
+                    interface GigaEthernet2.0
+                      ip ospf authentication
+                      ip ospf authentication-key {key}
+                    !
+                    """)
+                set_module_args({"running_config": config, "state": "parsed"})
+                result = self.execute_module(changed=False)
+                address_family = result["parsed"][0]["address_family"][0]
+                assert address_family["authentication_key"] == key
+
+                self.execute_show_command.return_value = config
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2.0",
+                                "address_family": [
+                                    {
+                                        "afi": "ipv4",
+                                        "authentication_type": "text",
+                                        "authentication_key": key,
+                                    },
+                                ],
+                            },
+                        ],
+                        "state": "merged",
+                    },
+                )
+                self.execute_module(changed=False, commands=[])

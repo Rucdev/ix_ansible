@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_interfaces
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    LITERAL_LIKE_NAMES,
     set_module_args,
 )
 
@@ -159,3 +160,34 @@ class TestIxInterfacesModule(TestIxModule):
             commands=["interface GigaEthernet2.0", "description lead"],
             sort=False,
         )
+
+    def test_ix_interfaces_description_literal_like(self) -> None:
+        """A description that Python reads as a value is read as written (#150)."""
+        for description in (
+            *LITERAL_LIKE_NAMES,
+            "10, 20",
+            '"uplink"',
+            "1 # to core",
+        ):
+            with self.subTest(description=description):
+                config = f"interface GigaEthernet2.0\n  description {description}\n!\n"
+                set_module_args({"running_config": config, "state": "parsed"})
+                result = self.execute_module(changed=False)
+                assert result["parsed"] == [
+                    {
+                        "name": "GigaEthernet2.0",
+                        "description": description,
+                        "enabled": True,
+                    },
+                ]
+
+                self.get_data.return_value = config
+                set_module_args(
+                    {
+                        "config": [
+                            {"name": "GigaEthernet2.0", "description": description},
+                        ],
+                        "state": "merged",
+                    },
+                )
+                self.execute_module(changed=False, commands=[])

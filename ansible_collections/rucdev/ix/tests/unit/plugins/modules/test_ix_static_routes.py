@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_facts, ix_static_routes
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    LITERAL_LIKE_NAMES,
     set_module_args,
 )
 
@@ -861,6 +862,23 @@ class TestIxStaticRoutesModule(TestIxModule):
             ],
             "dhcp requires interface",
         )
+
+    def test_ix_static_routes_vrf_literal_like(self) -> None:
+        """A VRF name that Python reads as a value is read as written (#150)."""
+        for vrf in LITERAL_LIKE_NAMES:
+            with self.subTest(vrf=vrf):
+                config = f"ip route vrf {vrf} 198.51.100.0/24 Null0.0\n"
+                entry = v4(
+                    ("198.51.100.0/24", [{"interface": "Null0.0"}]),
+                    vrf=vrf,
+                )
+                set_module_args({"running_config": config, "state": "parsed"})
+                result = self.execute_module(changed=False)
+                assert result["parsed"] == [entry]
+
+                self.get_data.return_value = config
+                set_module_args({"config": [entry], "state": "merged"})
+                self.execute_module(changed=False, commands=[])
 
 
 class TestIxFactsStaticRoutes(TestIxModule):

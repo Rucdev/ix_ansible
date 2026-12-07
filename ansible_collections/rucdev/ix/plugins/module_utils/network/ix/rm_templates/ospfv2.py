@@ -17,8 +17,8 @@ import re
 
 from typing import TYPE_CHECKING, ClassVar
 
-from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.network_template import (
-    NetworkTemplate,
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.network_template import (
+    IxNetworkTemplate,
 )
 
 if TYPE_CHECKING:
@@ -70,7 +70,7 @@ def _tmplt_ospf_area_nssa(config_data: dict) -> str | None:
     return None
 
 
-class Ospfv2Template(NetworkTemplate):
+class Ospfv2Template(IxNetworkTemplate):
     """Parsers and command templates of the ix_ospfv2 module."""
 
     def __init__(

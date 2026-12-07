@@ -13,6 +13,11 @@ from unittest.mock import patch
 from ansible.module_utils import basic
 from ansible.module_utils._text import to_bytes
 
+# Names that ast.literal_eval reads as Python values ("1e3" as 1000.0, "0x10"
+# as 16, "None" as None). IX shows them as they are given, so the modules must
+# read them back as the same strings (#150).
+LITERAL_LIKE_NAMES = ("1e3", "0x10", "1_0", "1.", "+5", "None")
+
 
 def set_module_args(args: dict) -> None:
     """Set the arguments that the next AnsibleModule reads."""

@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospfv3
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    LITERAL_LIKE_NAMES,
     set_module_args,
 )
 
@@ -636,3 +637,36 @@ class TestIxOspfv3Module(TestIxModule):
                         },
                     )
                     self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_route_map_literal_like(self) -> None:
+        """A route-map name that Python reads as a value is read as written (#150)."""
+        for name in LITERAL_LIKE_NAMES:
+            with self.subTest(name=name):
+                config = dedent(f"""\
+                    ipv6 router ospf 1
+                      originate-default metric 5 route-map {name}
+                    !
+                    """)
+                set_module_args({"running_config": config, "state": "parsed"})
+                result = self.execute_module(changed=False)
+                parsed = result["parsed"]["processes"][0]
+                assert parsed["originate_default"]["route_map"] == name
+
+                self.execute_show_command.return_value = config
+                set_module_args(
+                    {
+                        "config": {
+                            "processes": [
+                                {
+                                    "process_id": 1,
+                                    "originate_default": {
+                                        "metric": 5,
+                                        "route_map": name,
+                                    },
+                                },
+                            ],
+                        },
+                        "state": "merged",
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
