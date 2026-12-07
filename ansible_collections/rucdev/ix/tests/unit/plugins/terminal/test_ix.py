@@ -42,6 +42,16 @@ REJECTED = {
         b"% 2001:db8:99::1/64 on BRI0.0 has the same prefix.\r\n"
         b"IX3(config-USB-Serial0.0)# "
     ),
+    "ipv6_address_with_autoconfig": (
+        b"ipv6 address 2001:db8:97::1/64\r\n"
+        b"% Address autoconfig is already configured. Disable address autoconfig.\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
+    "ipv6_autoconfig_with_address": (
+        b"ipv6 address autoconfig\r\n"
+        b"% Address is already configured. Remove all configured address.\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
     "out_of_range": b"ip mtu 100\r\n% 100  -- Out of range.\r\nIX2(config-GigaEthernet2.0)# ",
     "out_of_range_with_range": (
         b"keepalive 31 1\r\n% 31  -- Out of range 1 to 30.\r\nIX2(config-GigaEthernet1)# "

@@ -617,6 +617,78 @@ class TestIxL3InterfacesModule(TestIxModule):
                     " remove default to remove autoconfig, or set enable: true"
                 )
 
+    def test_ix_l3_interfaces_autoconfig_and_address(self) -> None:
+        """Autoconfig and an IPv6 address replace each other with the old one removed first.
+
+        IX rejects an IPv6 address while the interface has autoconfig, and
+        autoconfig while it has an address (verified on IX2215 10.11.18).
+        """
+        autoconfig = "interface BRI0.0\n  ipv6 address autoconfig\n!\n"
+        address = "interface BRI0.0\n  ipv6 address 2001:db8:97::1/64\n!\n"
+        for running_config, ipv6, state, commands in (
+            (
+                autoconfig,
+                [{"address": "2001:db8:97::1/64"}],
+                "replaced",
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address autoconfig",
+                    "ipv6 address 2001:db8:97::1/64",
+                ],
+            ),
+            (
+                autoconfig,
+                [{"address": "2001:db8:97::1/64"}],
+                "overridden",
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address autoconfig",
+                    "ipv6 address 2001:db8:97::1/64",
+                ],
+            ),
+            # merged removes autoconfig only with enable false
+            (
+                autoconfig,
+                [{"autoconfig": {"enable": False}}, {"address": "2001:db8:97::1/64"}],
+                "merged",
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address autoconfig",
+                    "ipv6 address 2001:db8:97::1/64",
+                ],
+            ),
+            # otherwise IX rejects the address
+            (
+                autoconfig,
+                [{"address": "2001:db8:97::1/64"}],
+                "merged",
+                ["interface BRI0.0", "ipv6 address 2001:db8:97::1/64"],
+            ),
+            (
+                address,
+                [{"autoconfig": {"enable": True}}],
+                "replaced",
+                [
+                    "interface BRI0.0",
+                    "no ipv6 address 2001:db8:97::1/64",
+                    "ipv6 address autoconfig",
+                ],
+            ),
+            # IX rejects autoconfig
+            (
+                address,
+                [{"autoconfig": {"enable": True}}],
+                "merged",
+                ["interface BRI0.0", "ipv6 address autoconfig"],
+            ),
+        ):
+            with self.subTest(running_config=running_config, ipv6=ipv6, state=state):
+                self.execute_show_command.return_value = running_config
+                set_module_args(
+                    {"config": [{"name": "BRI0.0", "ipv6": ipv6}], "state": state},
+                )
+                self.execute_module(changed=True, commands=commands, sort=False)
+
     def test_ix_l3_interfaces_empty_entry(self) -> None:
         """An ipv4 or ipv6 entry with no value fails in every state."""
         self.execute_show_command.return_value = RUNNING_CONFIG

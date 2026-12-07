@@ -237,6 +237,7 @@ Parameters
                 </td>
                 <td>
                         <div>Obtain address using auto-configuration.</div>
+                        <div>IX rejects autoconfig while the interface has an IPv6 address, and an address while it has autoconfig. <em>state=replaced</em> and <em>state=overridden</em> remove the old one first. With <em>state=merged</em>, which removes nothing else, the task fails, unless autoconfig is removed with <em>enable=false</em> for an address.</div>
                 </td>
             </tr>
                                 <tr>

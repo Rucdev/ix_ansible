@@ -100,7 +100,12 @@ options:
                 old address first. With I(state=merged), which removes nothing, the task fails.
             type: str
           autoconfig:
-            description: Obtain address using auto-configuration.
+            description:
+              - Obtain address using auto-configuration.
+              - IX rejects autoconfig while the interface has an IPv6 address, and an address while it has autoconfig.
+                I(state=replaced) and I(state=overridden) remove the old one first.
+                With I(state=merged), which removes nothing else, the task fails,
+                unless autoconfig is removed with I(enable=false) for an address.
             type: dict
             suboptions:
               enable:
