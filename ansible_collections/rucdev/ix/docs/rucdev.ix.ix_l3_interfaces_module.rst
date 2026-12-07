@@ -196,6 +196,8 @@ Parameters
                 </td>
                 <td>
                         <div>Configures the IPv6 address for Interface.</div>
+                        <div>Write the address in the form that IX shows, such as <code>2001:db8:99::1/64</code> rather than <code>2001:db8:99:0::1/64</code>. The address is compared as written, and IX stores it in its own form, so an address written another way is removed and set again on every run.</div>
+                        <div>IX rejects an address while the interface has the same address with another prefix length or written another way. <em>state=replaced</em> and <em>state=overridden</em> remove the old address first. With <em>state=merged</em>, which removes nothing, the task fails.</div>
                 </td>
             </tr>
             <tr>
@@ -217,6 +219,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configure as an anycast</div>
+                        <div>IX rejects an address while the interface has the same address with another anycast. <em>state=replaced</em> and <em>state=overridden</em> remove the address and set it again. With <em>state=merged</em>, which removes nothing, the task fails.</div>
                 </td>
             </tr>
             <tr>
@@ -234,6 +237,7 @@ Parameters
                 </td>
                 <td>
                         <div>Obtain address using auto-configuration.</div>
+                        <div>IX rejects autoconfig while the interface has an IPv6 address, and an address while it has autoconfig. <em>state=replaced</em> and <em>state=overridden</em> remove the old one first. With <em>state=merged</em>, which removes nothing else, the task fails, unless autoconfig is removed with <em>enable=false</em> for an address.</div>
                 </td>
             </tr>
                                 <tr>

@@ -36,6 +36,16 @@ class TerminalModule(TerminalBase):
         re.compile(rb"% Inconsistent address and mask"),
         re.compile(rb"% Invalid destination prefix"),
         re.compile(rb"% Invalid nexthop address"),
+        # an IPv6 address that clashes with one already assigned (IX2215
+        # 10.11.18): the same address on the interface, even with another
+        # prefix length or anycast, or on another interface, and the same
+        # prefix on another interface
+        re.compile(rb"% .* is assigned to "),
+        re.compile(rb"% .* has the same prefix\."),
+        # an IPv6 address on an interface with autoconfig, and autoconfig on an
+        # interface with an IPv6 address (IX2215 10.11.18)
+        re.compile(rb"% Address autoconfig is already configured\."),
+        re.compile(rb"% Address is already configured\. Remove all configured address"),
         re.compile(rb"% .* Invalid command\."),
         re.compile(rb"% .* -- Ambiguous command."),
         # address lines that IX rejects (IX2215 10.11.18): "no ip address" for

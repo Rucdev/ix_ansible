@@ -92,9 +92,20 @@ options:
           address:
             description:
               - Configures the IPv6 address for Interface.
+              - Write the address in the form that IX shows, such as C(2001:db8:99::1/64) rather than
+                C(2001:db8:99:0::1/64). The address is compared as written, and IX stores it in its own
+                form, so an address written another way is removed and set again on every run.
+              - IX rejects an address while the interface has the same address with another prefix
+                length or written another way. I(state=replaced) and I(state=overridden) remove the
+                old address first. With I(state=merged), which removes nothing, the task fails.
             type: str
           autoconfig:
-            description: Obtain address using auto-configuration.
+            description:
+              - Obtain address using auto-configuration.
+              - IX rejects autoconfig while the interface has an IPv6 address, and an address while it has autoconfig.
+                I(state=replaced) and I(state=overridden) remove the old one first.
+                With I(state=merged), which removes nothing else, the task fails,
+                unless autoconfig is removed with I(enable=false) for an address.
             type: dict
             suboptions:
               enable:
@@ -104,7 +115,11 @@ options:
                 description: Insert default route.
                 type: bool
           anycast:
-            description: Configure as an anycast
+            description:
+              - Configure as an anycast
+              - IX rejects an address while the interface has the same address with another anycast.
+                I(state=replaced) and I(state=overridden) remove the address and set it again.
+                With I(state=merged), which removes nothing, the task fails.
             type: bool
           eui:
             description: Use eui-64 interface identifier
