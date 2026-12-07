@@ -65,6 +65,24 @@ REJECTED = {
     "invalid_command": (
         b"show nonexistent\r\n% nonexistent  -- Invalid command.\r\nIX2(config)# "
     ),
+    "unnumbered_on_ethernet": (
+        b"ip unnumbered Loopback0.0\r\n"
+        b"% Point-to-point (non-multi-access) interfaces only\r\n"
+        b"IX3(config-GigaEthernet1.0)# "
+    ),
+    "secondary_on_unnumbered": (
+        b"ip address 10.99.0.5/30 secondary\r\n"
+        b"% Secondary addresses not allowed with unnumbered\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
+    "not_unnumbered": (
+        b"no ip unnumbered\r\n% Interface is not unnumbered\r\nIX3(config-BRI0.0)# "
+    ),
+    # ip unnumbered without an interface, on an interface with ip vrf forwarding
+    "unnumbered_without_interface_on_vrf": (
+        b"ip unnumbered\r\n% Expects a subcommand or item selection.\r\n"
+        b"IX3(config-BRI0.0)# "
+    ),
 }
 
 # Responses to accepted lines, received the same way.
@@ -75,6 +93,7 @@ ACCEPTED = {
     "ip_address_31": b"ip address 10.99.0.1/31\r\nIX3(config-BRI0.0)# ",
     "ipv6_address_link_local": b"ipv6 address fe80::1/64\r\nIX3(config-BRI0.0)# ",
     "keepalive": b"keepalive 10 5\r\nIX2(config-GigaEthernet1)# ",
+    "ip_unnumbered": b"ip unnumbered Loopback0.0\r\nIX3(config-BRI0.0)# ",
     "show_running_config_device": (
         b"show running-config device\r\ndevice GigaEthernet0\r\n!\r\n"
         b"device GigaEthernet1\r\n  keepalive 10 5\r\n!\r\ndevice GigaEthernet2\r\n!\r\n"

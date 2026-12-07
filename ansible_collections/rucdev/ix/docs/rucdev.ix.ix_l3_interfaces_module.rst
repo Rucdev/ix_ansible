@@ -162,6 +162,70 @@ Parameters
                         <div>Configure the IP address as a secondary address.</div>
                 </td>
             </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>source_interface</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">dictionary</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>Configure <code>ip unnumbered</code>, which uses the IPv4 address of another interface.</div>
+                        <div>IX holds either <code>ip unnumbered</code> or the addresses, and replaces one with the other. It cannot be given with <em>address</em> on the same interface, nor with other options in the same entry.</div>
+                        <div>Give <em>name</em>, or <em>set</em> for the form without an interface. With <em>merged</em>, the given form replaces the configured one.</div>
+                        <div>IX accepts it only on point-to-point interfaces, such as PPP and tunnel interfaces.</div>
+                </td>
+            </tr>
+                                <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>name</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">string</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>The interface whose IPv4 address is used, such as Loopback0.0.</div>
+                        <div>Write it as IX shows it. IX changes the case of the interface type, such as loopback0.0 to Loopback0.0, and removes spaces at the ends, so a name written otherwise fails the module.</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>set</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">boolean</span>
+                    </div>
+                </td>
+                <td>
+                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
+                                    <li>no</li>
+                                    <li>yes</li>
+                        </ul>
+                </td>
+                <td>
+                        <div>Configure <code>ip unnumbered</code> without an interface. It cannot be given with <em>name</em>.</div>
+                        <div>IX rejects the form without an interface on an interface with <code>ip vrf forwarding</code>.</div>
+                        <div><code>false</code> fails the module; remove the entry instead.</div>
+                </td>
+            </tr>
+
 
             <tr>
                     <td class="elbow-placeholder"></td>
@@ -374,6 +438,7 @@ Notes
 
 .. note::
    - Tested against NEC IX version 10.2.39 on IX 2105.
+   - Tested against NEC IX version 10.11.18 on IX 2215 (source_interface).
 
 
 
@@ -391,6 +456,15 @@ Examples
           - name: GigaEthernet0.0
             ipv4:
               - address: 192.168.1.1/24
+        state: merged
+
+    - name: Use the IPv4 address of Loopback0.0 on a PPP interface
+      rucdev.ix.ix_l3_interfaces:
+        config:
+          - name: BRI0.0
+            ipv4:
+              - source_interface:
+                  name: Loopback0.0
         state: merged
 
 

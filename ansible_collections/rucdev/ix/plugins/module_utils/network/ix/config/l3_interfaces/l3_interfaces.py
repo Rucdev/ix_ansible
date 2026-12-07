@@ -12,6 +12,8 @@ created.
 
 from __future__ import annotations
 
+import re
+
 from typing import TYPE_CHECKING
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module import (
@@ -31,6 +33,30 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
     validate_ipv4,
     validate_ipv6,
 )
+
+# What an entry of each address family needs, named in the message about an
+# entry without a value
+ENTRY_KEYS = {"ipv4": "address or source_interface", "ipv6": "address"}
+
+# The interface types as IX shows them (the interface table in the appendix of
+# the IX function manual 10.11). IX takes a type in any case and shows it like
+# this (verified on IX2215 10.11.18 for the types it has).
+INTERFACE_TYPES = {
+    shown.lower(): shown
+    for shown in (
+        "BRI",
+        "BVI",
+        "Dialer",
+        "FastEthernet",
+        "GigaEthernet",
+        "Loopback",
+        "Null",
+        "Serial",
+        "Tunnel",
+        "USB-Serial",
+    )
+}
+INTERFACE_TYPE_RE = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)?")
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -77,7 +103,9 @@ class L3Interfaces(ResourceModule):
             self.list_to_dict(each)
 
         if self.state == "merged":
-            wantd = dict_merge(haved, wantd)
+            merged = dict_merge(haved, wantd)
+            self._replace_source_interfaces(merged, wantd)
+            wantd = merged
 
         if self.state == "deleted":
             haved = {k: v for k, v in haved.items() if k in wantd or not wantd}
@@ -93,6 +121,19 @@ class L3Interfaces(ResourceModule):
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
 
+    @staticmethod
+    def _replace_source_interfaces(merged: dict, wantd: dict) -> None:
+        """Put the wanted ip unnumbered back over the merged one.
+
+        "ip unnumbered" holds one value: the form without an interface is not
+        the named form with the name left out. dict_merge would keep the
+        configured name, so the wanted form replaces it as a whole.
+        """
+        for name, want in wantd.items():
+            source = want.get("ipv4", {}).get("source_interface")
+            if source is not None:
+                merged[name]["ipv4"]["source_interface"] = source
+
     def _compare(self, want: dict, have: dict) -> None:
         begin = len(self.commands)
         self._compare_lists(want=want, have=have)
@@ -106,8 +147,23 @@ class L3Interfaces(ResourceModule):
         for afi in ("ipv4", "ipv6"):
             wacls = want.pop(afi, {})
             hacls = have.pop(afi, {})
+            # only ipv4 has it: "ip unnumbered"
+            wunnum = wacls.pop("source_interface", None)
+            hunnum = hacls.pop("source_interface", None)
+            if hunnum and not wunnum:
+                # removed before the addresses are set: a secondary address is
+                # rejected while the interface is unnumbered
+                self.addcmd({afi: hunnum}, "ipv4.source_interface", negate=True)
             self._compare_primaries(afi, wacls, hacls)
             self._compare_secondaries(afi, wacls, hacls)
+            if wunnum:
+                # "ip unnumbered" replaces every address of the interface
+                # (verified on IX2215 10.11.18). They are not removed one by
+                # one: removing the primary removes the secondaries too, and IX
+                # then rejects the removal of each secondary.
+                if wunnum != hunnum:
+                    self.addcmd({afi: wunnum}, "ipv4.source_interface", negate=False)
+                hacls = {}
             # remove remaining items in have for replaced
             # these can be subnets that are no longer used
             # or secondaries that have moved to primary
@@ -255,8 +311,72 @@ class L3Interfaces(ResourceModule):
             for afi in ("ipv4", "ipv6"):
                 if {} in want.get(afi, []):
                     self._module.fail_json(
-                        msg=f"an {afi} entry of {name} has no value, set address or remove the entry",
+                        msg=f"an {afi} entry of {name} has no value, set {ENTRY_KEYS[afi]} or remove the entry",
                     )
+            self.validate_source_interface(name, want.get("ipv4", []))
+
+    def validate_source_interface(self, name: str, entries: list) -> None:
+        """Fail the module unless the ipv4 entries of an interface hold one form.
+
+        IX holds either "ip unnumbered" or the addresses, and replaces one with
+        the other (verified on IX2215 10.11.18), so giving both would never
+        be idempotent. The entry of ip unnumbered holds nothing else, and
+        names one form of it: with an interface, or without one.
+        """
+        unnumbered = [e for e in entries if "source_interface" in e]
+        if not unnumbered:
+            return
+        if len(unnumbered) > 1:
+            self._module.fail_json(
+                msg=f"ipv4 source_interface of {name} is given more than once",
+            )
+        if any(e.get("address") for e in entries):
+            self._module.fail_json(
+                msg=f"ipv4 source_interface of {name} cannot be given with an ipv4 address; "
+                "IX replaces the addresses with ip unnumbered",
+            )
+        others = sorted(k for k in unnumbered[0] if k != "source_interface")
+        if others:
+            self._module.fail_json(
+                msg=f"ipv4 source_interface of {name} cannot be given with "
+                f"{', '.join(others)} in the same entry",
+            )
+        source = unnumbered[0]["source_interface"]
+        if source.get("set") is False:
+            self._module.fail_json(
+                msg=f"ipv4 source_interface of {name} has set: false; "
+                "remove the entry to remove ip unnumbered",
+            )
+        if source.get("set") and source.get("name"):
+            self._module.fail_json(
+                msg=f"ipv4 source_interface of {name} has both name and set; "
+                "give name for ip unnumbered with an interface, or set: true "
+                "for the form without one",
+            )
+        if source.get("name"):
+            self.validate_source_interface_name(name, source["name"])
+
+    def validate_source_interface_name(self, name: str, source: str) -> None:
+        """Fail the module unless the interface of ip unnumbered is written as IX shows it.
+
+        IX removes spaces at the ends of the name and changes the case of the
+        interface type, such as loopback0.0 to Loopback0.0 (verified on
+        IX2215 10.11.18), so a name written otherwise would never be
+        idempotent. Other mistakes are left to IX, which rejects them.
+        """
+        if source != source.strip():
+            self._module.fail_json(
+                msg=f"ipv4 source_interface name {source!r} of {name} starts or "
+                "ends with a space, which IX removes; remove the spaces",
+            )
+        written = INTERFACE_TYPE_RE.match(source)
+        shown = INTERFACE_TYPES.get(written.group().lower()) if written else None
+        if shown and written.group() != shown:
+            self._module.fail_json(
+                msg=f"ipv4 source_interface name {source} of {name} has the "
+                f"interface type {written.group()}, which IX shows as {shown}; "
+                f"write {shown}{source[written.end():]}",
+            )
 
     def validate_autoconfig(self, wantd: dict) -> None:
         """Fail the module if an ipv6 autoconfig in wantd is both off and on.
@@ -287,6 +407,14 @@ class L3Interfaces(ResourceModule):
         """Key the IPv4 address entries by address."""
         temp = {}
         for each in entries:
+            if "source_interface" in each:
+                # set only marks the form without an interface, which is the
+                # entry without a name, so it is left out of the comparison
+                source = {
+                    k: v for k, v in each["source_interface"].items() if k != "set"
+                }
+                temp.update({"source_interface": {"source_interface": source}})
+                continue
             if each.get("address") and each.get("address") != "dhcp":
                 temp.update({each["address"]: each})
             elif each.get("address") == "dhcp":
