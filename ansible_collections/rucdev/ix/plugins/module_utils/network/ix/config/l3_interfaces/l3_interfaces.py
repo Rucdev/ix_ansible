@@ -77,6 +77,7 @@ class L3Interfaces(ResourceModule):
         self.validate_autoconfig(wantd)
         for each in wantd, haved:
             self.list_to_dict(each)
+        self._default_secondary(wantd)
 
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
@@ -239,6 +240,19 @@ class L3Interfaces(ResourceModule):
     def purge(self, have: dict) -> None:
         """Handle operation for purged state."""
         self.commands.append(self._tmplt.render(have, "interface", negate=True))
+
+    @staticmethod
+    def _default_secondary(wantd: dict) -> None:
+        """Make an IPv4 address of want without secondary a primary address.
+
+        Leaving secondary out means primary in every state. Without the
+        explicit false, merged would keep secondary true from have, because
+        dict_merge fills in what want leaves out.
+        """
+        for want in wantd.values():
+            for entry in want.get("ipv4", {}).values():
+                if entry.get("address"):
+                    entry.setdefault("secondary", False)
 
     @staticmethod
     def _drop_disabled_autoconfig(wantd: dict) -> None:

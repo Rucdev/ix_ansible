@@ -160,6 +160,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configure the IP address as a secondary address.</div>
+                        <div>Leaving it out is the same as <code>false</code> in every state. With <em>state=merged</em>, an address that is a secondary on the device becomes the primary when this is left out.</div>
                 </td>
             </tr>
 

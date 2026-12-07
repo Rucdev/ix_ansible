@@ -477,6 +477,73 @@ class TestIxL3InterfacesModule(TestIxModule):
         )
         self.execute_module(changed=False, commands=[])
 
+    SECONDARY_CONFIG = dedent("""\
+        interface GigaEthernet2.0
+          ip address 10.99.0.1/30
+          ip address 10.99.0.5/30 secondary
+        !
+        """)
+
+    def test_ix_l3_interfaces_merged_secondary_omitted(self) -> None:
+        """Merged makes an address without secondary the primary (#135)."""
+        self.execute_show_command.return_value = self.SECONDARY_CONFIG
+        for secondary in ({}, {"secondary": False}):
+            with self.subTest(secondary=secondary):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2.0",
+                                "ipv4": [{"address": "10.99.0.5/30", **secondary}],
+                            },
+                        ],
+                        "state": "merged",
+                    },
+                )
+                # IX makes the secondary the primary and drops the old primary
+                self.execute_module(
+                    changed=True,
+                    commands=["interface GigaEthernet2.0", "ip address 10.99.0.5/30"],
+                )
+
+    def test_ix_l3_interfaces_merged_secondary_omitted_idempotent(self) -> None:
+        """Merged without secondary changes nothing when the address is the primary (#135)."""
+        self.execute_show_command.return_value = dedent("""\
+            interface GigaEthernet2.0
+              ip address 10.99.0.5/30
+            !
+            """)
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2.0",
+                                "ipv4": [{"address": "10.99.0.5/30"}],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_merged_secondary_true_kept(self) -> None:
+        """Merged with secondary true for a secondary changes nothing (#135)."""
+        self.execute_show_command.return_value = self.SECONDARY_CONFIG
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2.0",
+                        "ipv4": [{"address": "10.99.0.5/30", "secondary": True}],
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(changed=False, commands=[])
+
     def test_ix_l3_interfaces_parsed_address_forms(self) -> None:
         """Only address lines are read as addresses; autoconfig is read as autoconfig."""
         set_module_args({"running_config": ADDRESS_FORMS_CONFIG, "state": "parsed"})

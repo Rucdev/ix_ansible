@@ -74,6 +74,9 @@ options:
           secondary:
             description:
               - Configure the IP address as a secondary address.
+              - Leaving it out is the same as C(false) in every state. With
+                I(state=merged), an address that is a secondary on the device
+                becomes the primary when this is left out.
             type: bool
           mtu:
             description:
