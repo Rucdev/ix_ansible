@@ -18,6 +18,7 @@ Version added: 1.1.0
 Synopsis
 --------
 - This module manages the interface attributes of Nec Univerge IX network devices.
+- The MTU of IPv4 (``ip mtu``) is set with *mtu* of *ipv4* in :ref:`rucdev.ix.ix_l3_interfaces <rucdev.ix.ix_l3_interfaces_module>`.
 
 
 
@@ -85,23 +86,6 @@ Parameters
                 <td>
                         <div>Administrative state of the interface.</div>
                         <div>Set the value to <code>true</code> to administratively enable the interface or <code>false</code> to disable it.</div>
-                </td>
-            </tr>
-            <tr>
-                    <td class="elbow-placeholder"></td>
-                <td colspan="1">
-                    <div class="ansibleOptionAnchor" id="parameter-"></div>
-                    <b>mtu</b>
-                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
-                    <div style="font-size: small">
-                        <span style="color: purple">integer</span>
-                    </div>
-                </td>
-                <td>
-                </td>
-                <td>
-                        <div>MTU for a specific interface. Applicable for Ethernet interfaces only.</div>
-                        <div>Refer to vendor documentation for valid values.</div>
                 </td>
             </tr>
             <tr>
@@ -223,7 +207,6 @@ Examples
           - name: GigaEthernet0.0
             description: Configured and Replaced by Ansible Network
             enabled: false
-            mtu: 1200
         state: replaced
 
 

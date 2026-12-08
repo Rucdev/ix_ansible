@@ -33,7 +33,10 @@ DOCUMENTATION = """
 ---
 module: ix_interfaces
 short_description: Resource module to configure interface.
-description: This module manages the interface attributes of Nec Univerge IX network devices.
+description:
+  - This module manages the interface attributes of Nec Univerge IX network devices.
+  - The MTU of IPv4 (C(ip mtu)) is set with I(mtu) of I(ipv4) in
+    M(rucdev.ix.ix_l3_interfaces).
 version_added: 0.2.0
 author:
   - Yushi Takeda (@Rucdev)
@@ -63,11 +66,6 @@ options:
           to disable it.
         type: bool
         default: true
-      mtu:
-        description:
-        - MTU for a specific interface. Applicable for Ethernet interfaces only.
-        - Refer to vendor documentation for valid values.
-        type: int
   running_config:
     description:
       - This option is used only with state I(parsed).
@@ -145,7 +143,6 @@ EXAMPLES = """
       - name: GigaEthernet0.0
         description: Configured and Replaced by Ansible Network
         enabled: false
-        mtu: 1200
     state: replaced
 """
 RETURN = """

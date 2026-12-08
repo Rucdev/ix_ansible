@@ -69,8 +69,12 @@ options:
             type: bool
           mtu:
             description:
-              - MTU for a specific interface. Applicable for Ethernet interfaces only.
-              - Refer to vendor documentation for valid values.
+              - MTU of IPv4 on the interface (C(ip mtu)), in octets.
+              - IX has one C(ip mtu) for an interface. It can be given in any
+                entry, with or without I(address). The module fails when the
+                entries of an interface give different values.
+              - I(state=replaced), I(state=overridden) and I(state=deleted)
+                remove an C(ip mtu) that is not given.
             type: int
           dhcp:
             description:

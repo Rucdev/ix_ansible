@@ -36,7 +36,6 @@ class InterfacesArgs:
             "options": {
                 "description": {"type": "str"},
                 "enabled": {"default": True, "type": "bool"},
-                "mtu": {"type": "int"},
                 "name": {"required": True, "type": "str"},
             },
         },

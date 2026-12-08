@@ -80,6 +80,25 @@ class L3InterfacesTemplate(NetworkTemplate):
             },
         },
         {
+            "name": "ipv4.mtu",
+            "getval": re.compile(
+                r"""\s+ip\smtu
+                    (\s(?P<mtu>\d+))
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ip mtu {{ ipv4.mtu }}",
+            "result": {
+                "{{ name }}": {
+                    "ipv4": [
+                        {
+                            "mtu": "{{ mtu }}",
+                        },
+                    ],
+                },
+            },
+        },
+        {
             "name": "ipv6.address",
             # Only the form with an address, which has a colon. The other form
             # of "ipv6 address" is autoconfig (CRM 10.11 p210), which the

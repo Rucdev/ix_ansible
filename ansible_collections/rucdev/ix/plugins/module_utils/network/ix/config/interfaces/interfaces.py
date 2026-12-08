@@ -44,7 +44,7 @@ class Interfaces(ResourceModule):
             resource="interfaces",
             tmplt=InterfacesTemplate(),
         )
-        self.parsers = ["description", "mtu"]
+        self.parsers = ["description"]
 
     def execute_module(self) -> dict:
         """Execute the module.

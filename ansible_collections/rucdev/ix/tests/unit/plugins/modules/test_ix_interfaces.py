@@ -57,7 +57,10 @@ class TestIxInterfacesModule(TestIxModule):
         self.mock_get_data.stop()
 
     def test_ix_interfaces_parsed_full_running_config(self) -> None:
-        """Parsed reads only the interface blocks of a full running-config."""
+        """Parsed reads only the interface blocks of a full running-config.
+
+        "ip mtu" is read by ix_l3_interfaces (#85).
+        """
         running_config = dedent("""\
             hostname router
             !
@@ -84,7 +87,6 @@ class TestIxInterfacesModule(TestIxModule):
             {
                 "name": "GigaEthernet0.0",
                 "description": "uplink",
-                "mtu": 1400,
                 "enabled": True,
             },
             {"name": "GigaEthernet1.0", "enabled": False},

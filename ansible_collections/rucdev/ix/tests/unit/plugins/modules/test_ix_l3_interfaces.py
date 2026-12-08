@@ -54,6 +54,31 @@ ADDRESS_FORMS_CONFIG = dedent("""\
     !
     """)
 
+# IX shows "ip mtu" after the addresses (IX2215 10.11.18).
+MTU_CONFIG = dedent("""\
+    interface GigaEthernet1.0
+      ip address 192.0.2.1/24
+      ip address 192.0.2.2/24 secondary
+      ip mtu 1400
+    !
+    interface GigaEthernet2.0
+      no ip address
+      ip mtu 1300
+    !
+    """)
+
+MTU_PARSED = [
+    {
+        "name": "GigaEthernet1.0",
+        "ipv4": [
+            {"address": "192.0.2.1/24"},
+            {"address": "192.0.2.2/24", "secondary": True},
+            {"mtu": 1400},
+        ],
+    },
+    {"name": "GigaEthernet2.0", "ipv4": [{"mtu": 1300}]},
+]
+
 
 class TestIxL3InterfacesModule(TestIxModule):
     """Unit tests of the ix_l3_interfaces module."""
@@ -616,6 +641,179 @@ class TestIxL3InterfacesModule(TestIxModule):
                     "ipv6 autoconfig of GigaEthernet1.0 has enable: false with default: true;"
                     " remove default to remove autoconfig, or set enable: true"
                 )
+
+    def test_ix_l3_interfaces_mtu_parsed(self) -> None:
+        """An "ip mtu" line is read as an ipv4 entry with mtu (#85)."""
+        set_module_args({"running_config": MTU_CONFIG, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == MTU_PARSED
+
+    def test_ix_l3_interfaces_mtu_idempotent(self) -> None:
+        """The gathered config, or mtu in an address entry, changes nothing."""
+        self.execute_show_command.return_value = MTU_CONFIG
+        in_address_entry = [
+            {
+                "name": "GigaEthernet1.0",
+                "ipv4": [
+                    {"address": "192.0.2.1/24", "mtu": 1400},
+                    {"address": "192.0.2.2/24", "secondary": True},
+                ],
+            },
+            {"name": "GigaEthernet2.0", "ipv4": [{"mtu": 1300}]},
+        ]
+        for config in (MTU_PARSED, in_address_entry):
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(config=config, state=state):
+                    set_module_args({"config": config, "state": state})
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_mtu_merged(self) -> None:
+        """Merged sets ip mtu and keeps the addresses, with or without an address in want."""
+        self.execute_show_command.return_value = MTU_CONFIG
+        cases = (
+            (
+                [{"name": "GigaEthernet1.0", "ipv4": [{"mtu": 1500}]}],
+                ["interface GigaEthernet1.0", "ip mtu 1500"],
+            ),
+            (
+                [
+                    {
+                        "name": "GigaEthernet1.0",
+                        "ipv4": [
+                            {"address": "192.0.2.3/24", "secondary": True, "mtu": 1500},
+                        ],
+                    },
+                ],
+                [
+                    "interface GigaEthernet1.0",
+                    "ip address 192.0.2.3/24 secondary",
+                    "ip mtu 1500",
+                ],
+            ),
+            (
+                [{"name": "Loopback0.0", "ipv4": [{"mtu": 1400}]}],
+                ["interface Loopback0.0", "ip mtu 1400"],
+            ),
+            # merged removes nothing: mtu left out keeps the device value
+            (
+                [{"name": "GigaEthernet2.0", "ipv4": [{"address": "198.51.100.1/24"}]}],
+                ["interface GigaEthernet2.0", "ip address 198.51.100.1/24"],
+            ),
+        )
+        for config, commands in cases:
+            with self.subTest(config=config):
+                set_module_args({"config": config, "state": "merged"})
+                self.execute_module(changed=True, commands=commands, sort=False)
+
+    def test_ix_l3_interfaces_mtu_removed(self) -> None:
+        """Replaced, overridden and deleted remove an ip mtu that want does not give.
+
+        The removal does not depend on the addresses of want, and comes
+        after them.
+        """
+        self.execute_show_command.return_value = MTU_CONFIG
+        addresses = [
+            {"address": "192.0.2.1/24"},
+            {"address": "192.0.2.2/24", "secondary": True},
+        ]
+        cases = (
+            (
+                "replaced",
+                [{"name": "GigaEthernet1.0", "ipv4": addresses}],
+                ["interface GigaEthernet1.0", "no ip mtu 1400"],
+            ),
+            (
+                "replaced",
+                [{"name": "GigaEthernet1.0", "ipv4": [{"address": "192.0.2.9/24"}]}],
+                [
+                    "interface GigaEthernet1.0",
+                    "no ip address 192.0.2.2/24 secondary",
+                    "ip address 192.0.2.9/24",
+                    "no ip mtu 1400",
+                ],
+            ),
+            (
+                "replaced",
+                [{"name": "GigaEthernet2.0"}],
+                ["interface GigaEthernet2.0", "no ip mtu 1300"],
+            ),
+            (
+                "overridden",
+                [{"name": "GigaEthernet1.0", "ipv4": [*addresses, {"mtu": 1400}]}],
+                ["interface GigaEthernet2.0", "no ip mtu 1300"],
+            ),
+            (
+                "deleted",
+                [{"name": "GigaEthernet1.0"}],
+                [
+                    "interface GigaEthernet1.0",
+                    "no ip address 192.0.2.2/24 secondary",
+                    "no ip address 192.0.2.1/24",
+                    "no ip mtu 1400",
+                ],
+            ),
+        )
+        for state, config, commands in cases:
+            with self.subTest(state=state, config=config):
+                set_module_args({"config": config, "state": state})
+                self.execute_module(changed=True, commands=commands, sort=False)
+
+    def test_ix_l3_interfaces_mtu_rendered(self) -> None:
+        """Rendered gives ip mtu after the addresses."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet1.0",
+                        "ipv4": [{"mtu": 1400}, {"address": "192.0.2.1/24"}],
+                    },
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "interface GigaEthernet1.0",
+            "ip address 192.0.2.1/24",
+            "ip mtu 1400",
+        ]
+
+    def test_ix_l3_interfaces_mtu_different_values(self) -> None:
+        """Entries of an interface with different mtu values fail; the same value twice does not."""
+        self.execute_show_command.return_value = MTU_CONFIG
+        for state in STATES:
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet1.0",
+                                "ipv4": [
+                                    {"mtu": 1500},
+                                    {"address": "192.0.2.1/24", "mtu": 1400},
+                                ],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "ipv4 mtu of GigaEthernet1.0 is given with different values "
+                    "(1400, 1500); IX has one ip mtu for an interface"
+                )
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2.0",
+                        "ipv4": [{"mtu": 1300}, {"mtu": 1300}],
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(changed=False, commands=[])
 
     def test_ix_l3_interfaces_autoconfig_and_address(self) -> None:
         """Autoconfig and an IPv6 address replace each other with the old one removed first.
