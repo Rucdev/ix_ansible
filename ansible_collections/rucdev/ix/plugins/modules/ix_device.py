@@ -65,6 +65,13 @@ notes:
     a C(no keepalive) on the device. To disable keepalive, set C(enabled) of
     C(keepalive) to C(false).
   - IX does not accept C(no device), so there is no C(purged) state.
+  - Write I(name) as the running-config shows it, such as C(GigaEthernet2).
+    The module fails when the type in the name is written in another case, such
+    as C(gigaethernet2).
+  - If IX takes another name for a device and shows it under its own name, the
+    module does not check it. Such a name never matches the running-config, so
+    the module sends the configuration on every run, and I(state=overridden)
+    sets the device back to the defaults before sending it again.
 options:
   config:
     description: A list of device configurations.

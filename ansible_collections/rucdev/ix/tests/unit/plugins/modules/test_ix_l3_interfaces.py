@@ -135,6 +135,23 @@ class TestIxL3InterfacesModule(TestIxModule):
                 result = self.execute_module(failed=True)
                 assert message in result["msg"]
 
+    def test_ix_l3_interfaces_interface_name_case_fails(self) -> None:
+        """A name whose type is not written as IX shows it is rejected in every state that takes config (#125)."""
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {"name": "bri0.0", "ipv4": [{"address": "10.99.0.1/30"}]},
+                        ],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "name: bri0.0 has the type bri, which IX shows as BRI; write BRI0.0"
+                )
+
     def test_ix_l3_interfaces_ipv4_removal_order(self) -> None:
         """IPv4 addresses are removed so that IX keeps what want has and rejects nothing.
 

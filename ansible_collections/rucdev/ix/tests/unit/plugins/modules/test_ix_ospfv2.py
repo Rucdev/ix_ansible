@@ -706,6 +706,31 @@ class TestIxOspfv2Module(TestIxModule):
         !
         """)
 
+    def test_ix_ospfv2_passive_interface_name_case_fails(self) -> None:
+        """A passive interface whose type is not written as IX shows it is rejected (#125).
+
+        Replaced and overridden would otherwise remove passive-interface
+        BRI0.0, which IX shows for bri0.0.
+        """
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              passive-interface BRI0.0
+            !
+            """)
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(passive_interfaces=["bri0.0"]),
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "process 99 passive_interfaces: bri0.0 has the type bri, which IX "
+                    "shows as BRI; write BRI0.0"
+                )
+
     def test_ix_ospfv2_ranges_parsed(self) -> None:
         """Parsed reads the ranges that IX shows with advertise (#140)."""
         set_module_args({"running_config": self.RANGES_CONFIG, "state": "parsed"})

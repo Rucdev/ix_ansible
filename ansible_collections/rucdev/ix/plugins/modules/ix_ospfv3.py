@@ -15,6 +15,14 @@ author:
   - Yushi Takeda(@Rucdev)
 notes:
   - Tested against NEC IX version 10.2.39 on IX 2105.
+  - Write interface names as the running-config shows them, such as
+    C(GigaEthernet1.0). The module fails when the type in a name is written in
+    another case, such as C(gigaethernet1.0).
+  - IX also takes some other names for an interface and shows them under its own
+    name, such as C(FastEthernet0/1.0) for C(GigaEthernet1.0) on IX2215. The
+    module does not check such names. They never match the running-config, so
+    I(state=merged) sends the configuration on every run, and I(state=replaced)
+    and I(state=overridden) can remove it.
 options:
   config:
     description: A dictionary of OSPFv3 options.

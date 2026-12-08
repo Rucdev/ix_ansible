@@ -32,6 +32,9 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.facts i
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.ospf_interfaces import (
     OspfInterfacesTemplate,
 )
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    validate_interface_name,
+)
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -80,6 +83,7 @@ class OspfInterfaces(ResourceModule):
 
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
+        self._validate_names()
         self._validate_want()
         wantd = self._list_to_dict(self.want, "want")
         haved = self._list_to_dict(self.have)
@@ -101,6 +105,11 @@ class OspfInterfaces(ResourceModule):
 
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}), interface=k)
+
+    def _validate_names(self) -> None:
+        """Fail the module if a name in want is not written as IX shows it."""
+        for intf in self.want or []:
+            validate_interface_name(self._module, intf["name"], "name")
 
     def _validate_want(self) -> None:
         """Reject IPv4-only options unless afi is ipv4.

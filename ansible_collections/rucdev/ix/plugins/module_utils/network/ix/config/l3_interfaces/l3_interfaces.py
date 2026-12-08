@@ -28,6 +28,7 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.
     L3InterfacesTemplate,
 )
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    validate_interface_name,
     validate_ipv4,
     validate_ipv6,
 )
@@ -71,6 +72,7 @@ class L3Interfaces(ResourceModule):
         wantd = {each["name"]: each for each in self.want or []}
         haved = {each["name"]: each for each in self.have or []}
 
+        self.validate_names(wantd)
         self.validate_entries(wantd)
         self.validate_autoconfig(wantd)
         for each in wantd, haved:
@@ -274,6 +276,11 @@ class L3Interfaces(ResourceModule):
                 validate_ipv4(self._module, entry["address"])
             elif afi == "ipv6":
                 validate_ipv6(self._module, entry["address"])
+
+    def validate_names(self, wantd: dict) -> None:
+        """Fail the module if a name in wantd is not written as IX shows it."""
+        for name in wantd:
+            validate_interface_name(self._module, name, "name")
 
     def validate_entries(self, wantd: dict) -> None:
         """Fail the module if an ipv4 or ipv6 entry in wantd has no value.

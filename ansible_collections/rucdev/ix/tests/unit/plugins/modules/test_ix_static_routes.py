@@ -841,6 +841,40 @@ class TestIxStaticRoutesModule(TestIxModule):
             "forward_router_address and/or interface",
         )
 
+    def test_ix_static_routes_interface_name_case_fails(self) -> None:
+        """An interface whose type is not written as IX shows it is rejected (#125).
+
+        Replaced and overridden would otherwise remove the route through
+        Null0.0, which IX shows for null0.0.
+        """
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "address_families": [
+                                    {
+                                        "afi": "ipv4",
+                                        "routes": [
+                                            {
+                                                "dest": "198.51.100.0/24",
+                                                "next_hops": [{"interface": "null0.0"}],
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "ipv4 route 198.51.100.0/24 interface: null0.0 has the type null, "
+                    "which IX shows as Null; write Null0.0"
+                )
+
     def test_fail_ra_on_ipv4(self) -> None:
         """An IPv4 route with ra is rejected."""
         self._fails(

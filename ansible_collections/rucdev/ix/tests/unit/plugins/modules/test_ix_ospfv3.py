@@ -458,6 +458,39 @@ class TestIxOspfv3Module(TestIxModule):
         )
         assert not warnings
 
+    def test_ix_ospfv3_interface_name_case_fails(self) -> None:
+        """A network or passive interface whose type is not written as IX shows it is rejected (#125)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              network BRI0.0 area 0
+              passive-interface BRI0.0
+            !
+            """)
+        cases = (
+            (
+                {"network": [{"interface": "bri0.0", "area": "0"}]},
+                (
+                    "process 99 network interface: bri0.0 has the type bri, which "
+                    "IX shows as BRI; write BRI0.0"
+                ),
+            ),
+            (
+                {"passive_interfaces": ["bri0.0"]},
+                (
+                    "process 99 passive_interfaces: bri0.0 has the type bri, which "
+                    "IX shows as BRI; write BRI0.0"
+                ),
+            ),
+        )
+        for options, msg in cases:
+            for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+                with self.subTest(options=options, state=state):
+                    set_module_args(
+                        {"config": self._process(**options), "state": state},
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == msg
+
     def test_ix_ospfv3_replaced_removes_area(self) -> None:
         """Replaced removes an area with "no area N" only (#146)."""
         configs = {

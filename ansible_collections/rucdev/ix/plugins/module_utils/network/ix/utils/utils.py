@@ -7,7 +7,7 @@
 # utils
 
 
-"""Address validation helpers."""
+"""Validation helpers for addresses and interface names."""
 
 from __future__ import annotations
 
@@ -28,6 +28,29 @@ IPV6_MAX_PREFIX_LENGTH = 128
 # so a value with leading zeros would never match the device config.
 IPV4_PREFIX_LENGTH_RE = re.compile(r"0|[1-9][0-9]?")
 IPV6_PREFIX_LENGTH_RE = re.compile(r"0|[1-9][0-9]{0,2}")
+
+# The interface and device types as IX shows them: the interfaces in
+# "Interface internal configuration" (an appendix of the 10.11 Function
+# Description), and the devices that the 10.11 manuals name in their examples.
+# IX takes a type in any case and shows it like this (verified on IX2215
+# 10.11.18 for the types it has).
+INTERFACE_TYPES = {
+    shown.lower(): shown
+    for shown in (
+        "BRI",
+        "BVI",
+        "Dialer",
+        "FastEthernet",
+        "GigaEthernet",
+        "Loopback",
+        "Null",
+        "Serial",
+        "Tunnel",
+        "USB",
+        "USB-Serial",
+    )
+}
+INTERFACE_TYPE_RE = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)?")
 
 
 def validate_ipv4(module: AnsibleModule, value: str) -> None:
@@ -87,4 +110,27 @@ def validate_ipv6(module: AnsibleModule, value: str) -> None:
     except ValueError:
         module.fail_json(
             msg=f"invalid value for address: {address}, address should be an IPv6 address",
+        )
+
+
+def validate_interface_name(module: AnsibleModule, name: str, where: str) -> None:
+    """Fail the module if the type in an interface or device name is not written as IX shows it.
+
+    IX changes the case of the type, such as bri0.0 to BRI0.0 (verified on
+    IX2215 10.11.18), so a name written otherwise never matches the
+    running-config. The module would send the configuration on every run, and
+    where the name is a value, such as a passive interface, replaced would
+    remove the configuration that has the shown name.
+
+    Only the case of the types in INTERFACE_TYPES is checked. Other mistakes,
+    other types and other names that IX takes for an interface are left to IX.
+    """
+    written = INTERFACE_TYPE_RE.match(name)
+    if not written:
+        return
+    shown = INTERFACE_TYPES.get(written.group().lower())
+    if shown and written.group() != shown:
+        module.fail_json(
+            msg=f"{where}: {name} has the type {written.group()}, which IX shows as "
+            f"{shown}; write {shown}{name[written.end() :]}",
         )
