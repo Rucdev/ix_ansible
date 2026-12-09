@@ -36,6 +36,9 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.facts i
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.static_routes import (
     StaticRoutesTemplate,
 )
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    validate_interface_name,
+)
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -235,6 +238,12 @@ class StaticRoutes(ResourceModule):
         if not route.get("forward_router_address") and not route.get("interface"):
             self._module.fail_json(
                 msg=f"{where}: next_hops needs forward_router_address and/or interface",
+            )
+        if route.get("interface"):
+            validate_interface_name(
+                self._module,
+                route["interface"],
+                f"{where} interface",
             )
         if afi == "ipv4" and route.get("ra"):
             self._module.fail_json(msg=f"{where}: ra is only valid for ipv6")

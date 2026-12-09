@@ -124,6 +124,81 @@ class TestIxInterfacesModule(TestIxModule):
                         "which IX removes; remove the leading spaces"
                     )
 
+    def test_ix_interfaces_interface_name_case_fails(self) -> None:
+        """A name whose type is not written as IX shows it is rejected in every state that takes config.
+
+        IX shows gigaethernet2.0 as GigaEthernet2.0, so the module would send
+        the name on every run, and deleted would leave the interface as it is
+        (#125).
+        """
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [{"name": "gigaethernet2.0", "enabled": False}],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "name: gigaethernet2.0 has the type gigaethernet, which IX "
+                    "shows as GigaEthernet; write GigaEthernet2.0"
+                )
+
+    def test_ix_interfaces_interface_name_types(self) -> None:
+        """Each interface and device type passes as IX shows it and fails in another case."""
+        names = (
+            "BRI0.0",
+            "BVI0",
+            "Dialer0",
+            "FastEthernet0/1.0",
+            "GigaEthernet2:1.0",
+            "Loopback0.0",
+            "Null0.0",
+            "Serial0/0:1.0",
+            "Tunnel0.0",
+            "USB0",
+            "USB-Serial0.0",
+        )
+        for shown in names:
+            with self.subTest(name=shown):
+                set_module_args(
+                    {
+                        "config": [{"name": shown, "description": "x"}],
+                        "state": "rendered",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert f"interface {shown}" in result["rendered"]
+            written = shown.lower() if shown != shown.lower() else shown.upper()
+            for name in {written, shown.upper()} - {shown}:
+                with self.subTest(name=name):
+                    set_module_args(
+                        {
+                            "config": [{"name": name, "description": "x"}],
+                            "state": "rendered",
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"].endswith(f"; write {shown}")
+
+    def test_ix_interfaces_interface_name_other_types_pass(self) -> None:
+        """A type that is not in the table, or a name without one, is left to IX."""
+        for name in ("Vlan1", "lo0.0", "0.0"):
+            with self.subTest(name=name):
+                set_module_args(
+                    {
+                        "config": [{"name": name, "description": "x"}],
+                        "state": "rendered",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["rendered"] == [
+                    f"interface {name}",
+                    "description x",
+                    "no shutdown",
+                ]
+
     def test_ix_interfaces_description_trailing_space_idempotent(self) -> None:
         """A description that ends with spaces is accepted and matches the running-config."""
         set_module_args(

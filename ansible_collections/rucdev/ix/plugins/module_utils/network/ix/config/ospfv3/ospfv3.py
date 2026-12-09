@@ -30,6 +30,9 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.facts i
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.ospfv3 import (
     Ospfv3Template,
 )
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    validate_interface_name,
+)
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -67,6 +70,7 @@ class Ospfv3(ResourceModule):
 
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
+        self._validate_interface_names()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
 
@@ -87,6 +91,24 @@ class Ospfv3(ResourceModule):
 
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
+
+    def _validate_interface_names(self) -> None:
+        """Fail if an interface name in want is not written as IX shows it."""
+        for proc in (self.want or {}).get("processes", []):
+            pid = proc.get("process_id")
+            for name in proc.get("passive_interfaces", []):
+                validate_interface_name(
+                    self._module,
+                    name,
+                    f"process {pid} passive_interfaces",
+                )
+            for entry in proc.get("network", []):
+                if entry.get("interface"):
+                    validate_interface_name(
+                        self._module,
+                        entry["interface"],
+                        f"process {pid} network interface",
+                    )
 
     def _processes_by_id(self, config: dict) -> dict:
         """Return the processes of config keyed by process ID, with lists as dicts."""

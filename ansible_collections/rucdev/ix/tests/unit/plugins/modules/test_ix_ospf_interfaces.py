@@ -720,6 +720,26 @@ class TestIxOspfInterfacesModule(TestIxModule):
         result = self.execute_module(failed=True)
         assert "router_id" in result["msg"]
 
+    def test_ix_ospf_interfaces_interface_name_case_fails(self) -> None:
+        """A name whose type is not written as IX shows it is rejected in every state that takes config (#125)."""
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "bri0.0",
+                                "address_family": [{"afi": "ipv4", "priority": 20}],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "name: bri0.0 has the type bri, which IX shows as BRI; write BRI0.0"
+                )
+
     def test_ix_ospf_interfaces_rendered(self) -> None:
         """Rendered returns the OSPF interface commands."""
         set_module_args(
