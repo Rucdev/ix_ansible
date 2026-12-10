@@ -17,15 +17,15 @@ import re
 
 from typing import TYPE_CHECKING, ClassVar
 
-from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.network_template import (
-    NetworkTemplate,
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.network_template import (
+    IxNetworkTemplate,
 )
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
 
-class OspfInterfacesTemplate(NetworkTemplate):
+class OspfInterfacesTemplate(IxNetworkTemplate):
     """Parsers and command templates of the ix_ospf_interfaces module."""
 
     def __init__(

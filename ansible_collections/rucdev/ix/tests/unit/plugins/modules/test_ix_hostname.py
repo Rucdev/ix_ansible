@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_hostname
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    LITERAL_LIKE_NAMES,
     set_module_args,
 )
 
@@ -149,3 +150,16 @@ class TestIxHostnameModule(TestIxModule):
         """Rendered also rejects a hostname with whitespace."""
         set_module_args({"config": {"hostname": "lab ix"}, "state": "rendered"})
         self.execute_module(failed=True)
+
+    def test_ix_hostname_literal_like(self) -> None:
+        """A hostname that Python reads as a value is read as written (#150)."""
+        for hostname in LITERAL_LIKE_NAMES:
+            with self.subTest(hostname=hostname):
+                config = f"hostname {hostname}\n"
+                set_module_args({"running_config": config, "state": "parsed"})
+                result = self.execute_module(changed=False)
+                assert result["parsed"] == {"hostname": hostname}
+
+                self.execute_show_command.return_value = config
+                set_module_args({"config": {"hostname": hostname}, "state": "merged"})
+                self.execute_module(changed=False, commands=[])

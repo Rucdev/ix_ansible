@@ -17,8 +17,8 @@ import re
 
 from typing import TYPE_CHECKING, ClassVar
 
-from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.network_template import (
-    NetworkTemplate,
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.network_template import (
+    IxNetworkTemplate,
 )
 
 if TYPE_CHECKING:
@@ -44,7 +44,7 @@ def _tmplt_ospfv3_originate_default(config_data: dict) -> str | None:
     return None
 
 
-class Ospfv3Template(NetworkTemplate):
+class Ospfv3Template(IxNetworkTemplate):
     """Parsers and command templates of the ix_ospfv3 module."""
 
     def __init__(
