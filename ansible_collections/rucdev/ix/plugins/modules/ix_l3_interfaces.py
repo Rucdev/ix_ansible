@@ -76,7 +76,8 @@ options:
               - Configure the IP address as a secondary address.
               - Leaving it out is the same as C(false) in every state. With
                 I(state=merged), an address that is a secondary on the device
-                becomes the primary when this is left out.
+                becomes the primary when this is left out, and the module
+                warns, as IX then drops the old primary.
               - Only one IPv4 address of an interface can be the primary. The
                 module fails when more than one address has this left out or
                 set to C(false).

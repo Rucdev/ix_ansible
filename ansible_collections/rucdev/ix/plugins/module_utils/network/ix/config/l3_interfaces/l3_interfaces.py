@@ -78,6 +78,8 @@ class L3Interfaces(ResourceModule):
         self.validate_primaries(wantd)
         for each in wantd, haved:
             self.list_to_dict(each)
+        if self.state == "merged":
+            self._warn_secondary_to_primary(wantd, haved)
         self._default_secondary(wantd)
 
         if self.state == "merged":
@@ -241,6 +243,38 @@ class L3Interfaces(ResourceModule):
     def purge(self, have: dict) -> None:
         """Handle operation for purged state."""
         self.commands.append(self._tmplt.render(have, "interface", negate=True))
+
+    def _warn_secondary_to_primary(self, wantd: dict, haved: dict) -> None:
+        """Warn when merged makes a secondary of the device the primary.
+
+        An address without secondary is the primary (#135), so merged sends
+        "ip address B" for an address that is a secondary on the device, and
+        IX drops the old primary. Merged usually only adds, and before #135 it
+        kept such an address a secondary, so the change is reported. An
+        explicit secondary: false is taken as meant and not warned about.
+        """
+        for name, want in wantd.items():
+            hacls = haved.get(name, {}).get("ipv4", {})
+            primaries = [
+                entry["address"]
+                for entry in hacls.values()
+                if entry.get("address") and entry.get("secondary") is not True
+            ]
+            for key, entry in want.get("ipv4", {}).items():
+                if "secondary" in entry or not entry.get("address"):
+                    continue
+                if hacls.get(key, {}).get("secondary") is not True:
+                    continue
+                dropped = (
+                    f" and IX drops the primary {', '.join(primaries)}"
+                    if primaries
+                    else ""
+                )
+                self.warnings.append(
+                    f"{name}: {entry['address']} is a secondary on the device and becomes "
+                    f"the primary because secondary is left out{dropped}; set secondary: "
+                    "true to keep it a secondary",
+                )
 
     @staticmethod
     def _default_secondary(wantd: dict) -> None:
