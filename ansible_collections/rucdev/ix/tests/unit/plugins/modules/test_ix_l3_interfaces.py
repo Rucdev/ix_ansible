@@ -506,8 +506,8 @@ class TestIxL3InterfacesModule(TestIxModule):
                     commands=["interface GigaEthernet2.0", "ip address 10.99.0.5/30"],
                 )
 
-    def test_ix_l3_interfaces_merged_secondary_omitted_idempotent(self) -> None:
-        """Merged without secondary changes nothing when the address is the primary (#135)."""
+    def test_ix_l3_interfaces_secondary_omitted_primary_idempotent(self) -> None:
+        """Without secondary, merged, replaced and overridden change nothing for the primary (#135)."""
         self.execute_show_command.return_value = dedent("""\
             interface GigaEthernet2.0
               ip address 10.99.0.5/30
@@ -543,6 +543,32 @@ class TestIxL3InterfacesModule(TestIxModule):
             },
         )
         self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_multiple_primaries(self) -> None:
+        """More than one IPv4 address without secondary true fails in every state (#135)."""
+        self.execute_show_command.return_value = self.SECONDARY_CONFIG
+        for secondary in ({}, {"secondary": False}):
+            for state in STATES:
+                with self.subTest(secondary=secondary, state=state):
+                    set_module_args(
+                        {
+                            "config": [
+                                {
+                                    "name": "GigaEthernet2.0",
+                                    "ipv4": [
+                                        {"address": "10.99.0.1/30"},
+                                        {"address": "10.99.0.5/30", **secondary},
+                                    ],
+                                },
+                            ],
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        "ipv4 of GigaEthernet2.0 has more than one primary address"
+                        " (10.99.0.1/30, 10.99.0.5/30); set secondary: true on all but one"
+                    )
 
     def test_ix_l3_interfaces_parsed_address_forms(self) -> None:
         """Only address lines are read as addresses; autoconfig is read as autoconfig."""

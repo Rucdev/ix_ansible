@@ -75,6 +75,7 @@ class L3Interfaces(ResourceModule):
         self.validate_names(wantd)
         self.validate_entries(wantd)
         self.validate_autoconfig(wantd)
+        self.validate_primaries(wantd)
         for each in wantd, haved:
             self.list_to_dict(each)
         self._default_secondary(wantd)
@@ -324,6 +325,28 @@ class L3Interfaces(ResourceModule):
                         msg=f"ipv6 autoconfig of {name} has enable: false with default: true; "
                         "remove default to remove autoconfig, or set enable: true",
                     )
+
+    def validate_primaries(self, wantd: dict) -> None:
+        """Fail the module if an interface in wantd has more than one IPv4 primary.
+
+        An address without secondary is the primary (#135), and IX keeps one
+        primary per interface: each "ip address A" replaces the primary. With
+        two primaries in want, every run would send one of them and drop the
+        other, so the module never settles.
+        """
+        for name, want in wantd.items():
+            primaries = [
+                entry["address"]
+                for entry in want.get("ipv4", [])
+                if entry.get("address")
+                and entry["address"] != "dhcp"
+                and entry.get("secondary") is not True
+            ]
+            if len(primaries) > 1:
+                self._module.fail_json(
+                    msg=f"ipv4 of {name} has more than one primary address ({', '.join(primaries)}); "
+                    "set secondary: true on all but one",
+                )
 
     def list_to_dict(self, param: dict) -> None:
         """Turn the address lists of each interface into dicts keyed by address."""
