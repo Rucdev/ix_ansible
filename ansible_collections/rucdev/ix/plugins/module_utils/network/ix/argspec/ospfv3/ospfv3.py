@@ -87,6 +87,64 @@ class Ospfv3Args:
                             },
                         },
                         "passive_interfaces": {"type": "list", "elements": "str"},
+                        "redistribute": {
+                            "type": "list",
+                            "elements": "dict",
+                            "options": {
+                                "connected": {
+                                    "type": "dict",
+                                    "options": {
+                                        "set": {"type": "bool"},
+                                        "metric": {"type": "int"},
+                                        "metric_type": {
+                                            "type": "int",
+                                            "choices": [1, 2],
+                                        },
+                                        "route_map": {"type": "str"},
+                                        "tag": {"type": "int"},
+                                    },
+                                },
+                                "ospf": {
+                                    "type": "dict",
+                                    "options": {
+                                        "process_id": {"type": "int", "required": True},
+                                        "metric": {"type": "int"},
+                                        "metric_type": {
+                                            "type": "int",
+                                            "choices": [1, 2],
+                                        },
+                                        "route_map": {"type": "str"},
+                                        "tag": {"type": "int"},
+                                    },
+                                },
+                                "rip": {
+                                    "type": "dict",
+                                    "options": {
+                                        "set": {"type": "bool"},
+                                        "metric": {"type": "int"},
+                                        "metric_type": {
+                                            "type": "int",
+                                            "choices": [1, 2],
+                                        },
+                                        "route_map": {"type": "str"},
+                                        "tag": {"type": "int"},
+                                    },
+                                },
+                                "static": {
+                                    "type": "dict",
+                                    "options": {
+                                        "set": {"type": "bool"},
+                                        "metric": {"type": "int"},
+                                        "metric_type": {
+                                            "type": "int",
+                                            "choices": [1, 2],
+                                        },
+                                        "route_map": {"type": "str"},
+                                        "tag": {"type": "int"},
+                                    },
+                                },
+                            },
+                        },
                         "router_id": {"type": "str"},
                         "timers": {
                             "type": "dict",
