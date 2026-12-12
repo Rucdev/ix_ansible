@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospfv2
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    LITERAL_LIKE_NAMES,
     set_module_args,
 )
 
@@ -706,6 +707,31 @@ class TestIxOspfv2Module(TestIxModule):
         !
         """)
 
+    def test_ix_ospfv2_passive_interface_name_case_fails(self) -> None:
+        """A passive interface whose type is not written as IX shows it is rejected (#125).
+
+        Replaced and overridden would otherwise remove passive-interface
+        BRI0.0, which IX shows for bri0.0.
+        """
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              passive-interface BRI0.0
+            !
+            """)
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(passive_interfaces=["bri0.0"]),
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "process 99 passive_interfaces: bri0.0 has the type bri, which IX "
+                    "shows as BRI; write BRI0.0"
+                )
+
     def test_ix_ospfv2_ranges_parsed(self) -> None:
         """Parsed reads the ranges that IX shows with advertise (#140)."""
         set_module_args({"running_config": self.RANGES_CONFIG, "state": "parsed"})
@@ -887,3 +913,34 @@ class TestIxOspfv2Module(TestIxModule):
             },
         )
         self.execute_module(changed=True, commands=["no ip router ospf 99"])
+
+    def test_ix_ospfv2_route_map_literal_like(self) -> None:
+        """Names that Python reads as values are read as written (#150).
+
+        IX2215 (10.11.17) shows "distribute-list route-map 1e3" and
+        "originate-default metric 5 route-map 0x10" as they are given.
+        """
+        for name in LITERAL_LIKE_NAMES:
+            with self.subTest(name=name):
+                config = dedent(f"""\
+                    ip router ospf 1
+                      distribute-list route-map {name}
+                      originate-default metric 5 route-map {name}
+                    !
+                    """)
+                process = {
+                    "process_id": 1,
+                    "distribute_list": {"type": "route-map", "name": name},
+                    "originate_default": {"metric": 5, "route_map": name},
+                }
+                set_module_args({"running_config": config, "state": "parsed"})
+                result = self.execute_module(changed=False)
+                parsed = result["parsed"]["processes"][0]
+                assert parsed["distribute_list"] == process["distribute_list"]
+                assert parsed["originate_default"]["route_map"] == name
+
+                self.execute_show_command.return_value = config
+                set_module_args(
+                    {"config": {"processes": [process]}, "state": "merged"},
+                )
+                self.execute_module(changed=False, commands=[])

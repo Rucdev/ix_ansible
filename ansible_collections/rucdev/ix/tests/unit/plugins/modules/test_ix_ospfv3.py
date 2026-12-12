@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospfv3
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
+    LITERAL_LIKE_NAMES,
     set_module_args,
 )
 
@@ -458,6 +459,39 @@ class TestIxOspfv3Module(TestIxModule):
         )
         assert not warnings
 
+    def test_ix_ospfv3_interface_name_case_fails(self) -> None:
+        """A network or passive interface whose type is not written as IX shows it is rejected (#125)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              network BRI0.0 area 0
+              passive-interface BRI0.0
+            !
+            """)
+        cases = (
+            (
+                {"network": [{"interface": "bri0.0", "area": "0"}]},
+                (
+                    "process 99 network interface: bri0.0 has the type bri, which "
+                    "IX shows as BRI; write BRI0.0"
+                ),
+            ),
+            (
+                {"passive_interfaces": ["bri0.0"]},
+                (
+                    "process 99 passive_interfaces: bri0.0 has the type bri, which "
+                    "IX shows as BRI; write BRI0.0"
+                ),
+            ),
+        )
+        for options, msg in cases:
+            for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+                with self.subTest(options=options, state=state):
+                    set_module_args(
+                        {"config": self._process(**options), "state": state},
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == msg
+
     def test_ix_ospfv3_replaced_removes_area(self) -> None:
         """Replaced removes an area with "no area N" only (#146)."""
         configs = {
@@ -636,3 +670,36 @@ class TestIxOspfv3Module(TestIxModule):
                         },
                     )
                     self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_route_map_literal_like(self) -> None:
+        """A route-map name that Python reads as a value is read as written (#150)."""
+        for name in LITERAL_LIKE_NAMES:
+            with self.subTest(name=name):
+                config = dedent(f"""\
+                    ipv6 router ospf 1
+                      originate-default metric 5 route-map {name}
+                    !
+                    """)
+                set_module_args({"running_config": config, "state": "parsed"})
+                result = self.execute_module(changed=False)
+                parsed = result["parsed"]["processes"][0]
+                assert parsed["originate_default"]["route_map"] == name
+
+                self.execute_show_command.return_value = config
+                set_module_args(
+                    {
+                        "config": {
+                            "processes": [
+                                {
+                                    "process_id": 1,
+                                    "originate_default": {
+                                        "metric": 5,
+                                        "route_map": name,
+                                    },
+                                },
+                            ],
+                        },
+                        "state": "merged",
+                    },
+                )
+                self.execute_module(changed=False, commands=[])

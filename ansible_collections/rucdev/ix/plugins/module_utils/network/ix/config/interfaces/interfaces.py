@@ -27,6 +27,9 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.facts i
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.interfaces import (
     InterfacesTemplate,
 )
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    validate_interface_name,
+)
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -59,6 +62,7 @@ class Interfaces(ResourceModule):
 
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
+        self.validate_names()
         self.validate_descriptions()
         wantd = {entry["name"]: entry for entry in self.want}
         haved = {entry["name"]: entry for entry in self.have}
@@ -87,6 +91,11 @@ class Interfaces(ResourceModule):
         else:
             for k, want in wantd.items():
                 self._compare(want=want, have=haved.pop(k, {}))
+
+    def validate_names(self) -> None:
+        """Fail the module if a name in want is not written as IX shows it."""
+        for want in self.want:
+            validate_interface_name(self._module, want["name"], "name")
 
     def validate_descriptions(self) -> None:
         """Fail the module if a description in want starts with a space.

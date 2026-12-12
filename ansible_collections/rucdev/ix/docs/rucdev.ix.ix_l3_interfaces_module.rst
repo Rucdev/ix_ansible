@@ -161,6 +161,8 @@ Parameters
                 </td>
                 <td>
                         <div>Configure the IP address as a secondary address.</div>
+                        <div>Leaving it out is the same as <code>false</code> in every state. With <em>state=merged</em>, an address that is a secondary on the device becomes the primary when this is left out, and the module warns, as IX then drops the old primary.</div>
+                        <div>Only one IPv4 address of an interface can be the primary. The module fails when more than one address has this left out or set to <code>false</code>.</div>
                 </td>
             </tr>
 
@@ -379,6 +381,8 @@ Notes
 
 .. note::
    - Tested against NEC IX version 10.2.39 on IX 2105.
+   - Write *name* as the running-config shows it, such as ``GigaEthernet1.0``. The module fails when the type in the name is written in another case, such as ``gigaethernet1.0``.
+   - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so the module sends the configuration on every run, and *state=overridden* removes the configuration of the interface before sending it again.
 
 
 

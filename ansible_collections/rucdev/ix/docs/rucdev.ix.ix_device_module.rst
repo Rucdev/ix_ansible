@@ -392,6 +392,8 @@ Notes
    - ``mdix`` is not treated this way, because its default depends on the model and the device. Giving the default ``mdix`` of a device where it is not configured sends the command and reports a change every time. To keep the default, leave ``mdix`` out (use ``replaced`` or ``deleted`` to remove a configured value).
    - Removing ``keepalive`` sends ``keepalive 4 3`` (the IX defaults) instead of ``no keepalive``, because ``no keepalive`` disables keepalive. This also clears a ``no keepalive`` on the device. To disable keepalive, set ``enabled`` of ``keepalive`` to ``false``.
    - IX does not accept ``no device``, so there is no ``purged`` state.
+   - Write *name* as the running-config shows it, such as ``GigaEthernet2``. The module fails when the type in the name is written in another case, such as ``gigaethernet2``.
+   - If IX takes another name for a device and shows it under its own name, the module does not check it. Such a name never matches the running-config, so the module sends the configuration on every run, and *state=overridden* sets the device back to the defaults before sending it again.
 
 
 

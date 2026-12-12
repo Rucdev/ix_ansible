@@ -387,6 +387,8 @@ Notes
    - **Default values are treated as not specified.** IX does not show ``distance 1`` or ``metric 1`` in the running-config, so *distance=1* and *metric=1* are ignored, the same as leaving them out.
    - With *state=merged*, options that are not specified keep the value currently on the device. To set an option back to its default, use *state=replaced* or *state=overridden* and leave the option out.
    - *state=overridden* removes every static route that is not listed, including the default route. List the default route if you need to keep it.
+   - Write interface names as the running-config shows them, such as ``GigaEthernet1.0``. The module fails when the type in a name is written in another case, such as ``gigaethernet1.0``.
+   - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so *state=merged* sends the configuration on every run, and *state=replaced* and *state=overridden* can remove it.
 
 
 

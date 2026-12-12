@@ -917,3 +917,27 @@ class TestIxDeviceModule(TestIxModule):
             },
         )
         self.execute_module(changed=True)
+
+    def test_ix_device_name_case_fails(self) -> None:
+        """A device name whose type is not written as IX shows it is rejected in every state that takes config (#125)."""
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "gigaethernet2",
+                                "keepalive": {
+                                    "down_notification_time": 10,
+                                    "down_notification_count": 5,
+                                },
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "name: gigaethernet2 has the type gigaethernet, which IX shows as "
+                    "GigaEthernet; write GigaEthernet2"
+                )

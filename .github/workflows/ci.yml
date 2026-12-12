@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
 
       # Each tool runs in its own environment with a pinned version. ansible-lint
       # and zizmor cannot share the pyproject.toml environment (ansible 6.4.0).
@@ -147,7 +147,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
 
       # Same environment as local development: pyproject.toml, which pins ansible
       # to 6.4.0 (ansible-core 2.13). That is older than requires_ansible, so this
