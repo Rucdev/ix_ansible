@@ -75,8 +75,12 @@ class L3Interfaces(ResourceModule):
         self.validate_names(wantd)
         self.validate_entries(wantd)
         self.validate_autoconfig(wantd)
+        self.validate_primaries(wantd)
         for each in wantd, haved:
             self.list_to_dict(each)
+        if self.state == "merged":
+            self._warn_secondary_to_primary(wantd, haved)
+        self._default_secondary(wantd)
 
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
@@ -240,6 +244,51 @@ class L3Interfaces(ResourceModule):
         """Handle operation for purged state."""
         self.commands.append(self._tmplt.render(have, "interface", negate=True))
 
+    def _warn_secondary_to_primary(self, wantd: dict, haved: dict) -> None:
+        """Warn when merged makes a secondary of the device the primary.
+
+        An address without secondary is the primary (#135), so merged sends
+        "ip address B" for an address that is a secondary on the device, and
+        IX drops the old primary. Merged usually only adds, and before #135 it
+        kept such an address a secondary, so the change is reported. An
+        explicit secondary: false is taken as meant and not warned about.
+        """
+        for name, want in wantd.items():
+            hacls = haved.get(name, {}).get("ipv4", {})
+            primaries = [
+                entry["address"]
+                for entry in hacls.values()
+                if entry.get("address") and entry.get("secondary") is not True
+            ]
+            for key, entry in want.get("ipv4", {}).items():
+                if "secondary" in entry or not entry.get("address"):
+                    continue
+                if hacls.get(key, {}).get("secondary") is not True:
+                    continue
+                dropped = (
+                    f" and IX drops the primary {', '.join(primaries)}"
+                    if primaries
+                    else ""
+                )
+                self.warnings.append(
+                    f"{name}: {entry['address']} is a secondary on the device and becomes "
+                    f"the primary because secondary is left out{dropped}; set secondary: "
+                    "true to keep it a secondary",
+                )
+
+    @staticmethod
+    def _default_secondary(wantd: dict) -> None:
+        """Make an IPv4 address of want without secondary a primary address.
+
+        Leaving secondary out means primary in every state. Without the
+        explicit false, merged would keep secondary true from have, because
+        dict_merge fills in what want leaves out.
+        """
+        for want in wantd.values():
+            for entry in want.get("ipv4", {}).values():
+                if entry.get("address"):
+                    entry.setdefault("secondary", False)
+
     @staticmethod
     def _drop_disabled_autoconfig(wantd: dict) -> None:
         """Take autoconfig with enable false out of want, so that it is removed.
@@ -310,6 +359,28 @@ class L3Interfaces(ResourceModule):
                         msg=f"ipv6 autoconfig of {name} has enable: false with default: true; "
                         "remove default to remove autoconfig, or set enable: true",
                     )
+
+    def validate_primaries(self, wantd: dict) -> None:
+        """Fail the module if an interface in wantd has more than one IPv4 primary.
+
+        An address without secondary is the primary (#135), and IX keeps one
+        primary per interface: each "ip address A" replaces the primary. With
+        two primaries in want, every run would send one of them and drop the
+        other, so the module never settles.
+        """
+        for name, want in wantd.items():
+            primaries = [
+                entry["address"]
+                for entry in want.get("ipv4", [])
+                if entry.get("address")
+                and entry["address"] != "dhcp"
+                and entry.get("secondary") is not True
+            ]
+            if len(primaries) > 1:
+                self._module.fail_json(
+                    msg=f"ipv4 of {name} has more than one primary address ({', '.join(primaries)}); "
+                    "set secondary: true on all but one",
+                )
 
     def list_to_dict(self, param: dict) -> None:
         """Turn the address lists of each interface into dicts keyed by address."""

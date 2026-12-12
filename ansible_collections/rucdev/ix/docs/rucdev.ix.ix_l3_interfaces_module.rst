@@ -160,6 +160,8 @@ Parameters
                 </td>
                 <td>
                         <div>Configure the IP address as a secondary address.</div>
+                        <div>Leaving it out is the same as <code>false</code> in every state. With <em>state=merged</em>, an address that is a secondary on the device becomes the primary when this is left out, and the module warns, as IX then drops the old primary.</div>
+                        <div>Only one IPv4 address of an interface can be the primary. The module fails when more than one address has this left out or set to <code>false</code>.</div>
                 </td>
             </tr>
 

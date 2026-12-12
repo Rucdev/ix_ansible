@@ -477,6 +477,145 @@ class TestIxL3InterfacesModule(TestIxModule):
         )
         self.execute_module(changed=False, commands=[])
 
+    SECONDARY_CONFIG = dedent("""\
+        interface GigaEthernet2.0
+          ip address 10.99.0.1/30
+          ip address 10.99.0.5/30 secondary
+        !
+        """)
+
+    SECONDARY_TO_PRIMARY_WARNING = (
+        "GigaEthernet2.0: 10.99.0.5/30 is a secondary on the device and becomes the"
+        " primary because secondary is left out and IX drops the primary 10.99.0.1/30;"
+        " set secondary: true to keep it a secondary"
+    )
+
+    def _execute_with_warnings(self, **kwargs: object) -> list:
+        """Run execute_module and return the warnings of the module.
+
+        ansible.netcommon 8 emits the warnings of a resource module through
+        module.warn() and drops them from the result; older versions return
+        them in the result.
+        """
+        with patch("ansible.module_utils.basic.AnsibleModule.warn") as warn:
+            result = self.execute_module(**kwargs)
+        warnings = list(result.get("warnings", []))
+        warnings += [call.args[0] for call in warn.call_args_list]
+        return warnings
+
+    def test_ix_l3_interfaces_merged_secondary_omitted(self) -> None:
+        """Merged makes an address without secondary the primary (#135).
+
+        Only a left-out secondary is warned about; false is taken as meant.
+        """
+        self.execute_show_command.return_value = self.SECONDARY_CONFIG
+        for secondary, expected in (
+            ({}, [self.SECONDARY_TO_PRIMARY_WARNING]),
+            ({"secondary": False}, []),
+        ):
+            with self.subTest(secondary=secondary):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2.0",
+                                "ipv4": [{"address": "10.99.0.5/30", **secondary}],
+                            },
+                        ],
+                        "state": "merged",
+                    },
+                )
+                # IX makes the secondary the primary and drops the old primary
+                warnings = self._execute_with_warnings(
+                    changed=True,
+                    commands=["interface GigaEthernet2.0", "ip address 10.99.0.5/30"],
+                )
+                assert warnings == expected
+
+    def test_ix_l3_interfaces_replaced_secondary_omitted_no_warning(self) -> None:
+        """Replaced makes a left-out secondary the primary without a warning, as before #135."""
+        self.execute_show_command.return_value = self.SECONDARY_CONFIG
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2.0",
+                        "ipv4": [{"address": "10.99.0.5/30"}],
+                    },
+                ],
+                "state": "replaced",
+            },
+        )
+        warnings = self._execute_with_warnings(
+            changed=True,
+            commands=["interface GigaEthernet2.0", "ip address 10.99.0.5/30"],
+        )
+        assert warnings == []
+
+    def test_ix_l3_interfaces_secondary_omitted_primary_idempotent(self) -> None:
+        """Without secondary, merged, replaced and overridden change nothing for the primary (#135)."""
+        self.execute_show_command.return_value = dedent("""\
+            interface GigaEthernet2.0
+              ip address 10.99.0.5/30
+            !
+            """)
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2.0",
+                                "ipv4": [{"address": "10.99.0.5/30"}],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                assert self._execute_with_warnings(changed=False, commands=[]) == []
+
+    def test_ix_l3_interfaces_merged_secondary_true_kept(self) -> None:
+        """Merged with secondary true for a secondary changes nothing (#135)."""
+        self.execute_show_command.return_value = self.SECONDARY_CONFIG
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2.0",
+                        "ipv4": [{"address": "10.99.0.5/30", "secondary": True}],
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        assert self._execute_with_warnings(changed=False, commands=[]) == []
+
+    def test_ix_l3_interfaces_multiple_primaries(self) -> None:
+        """More than one IPv4 address without secondary true fails in every state (#135)."""
+        self.execute_show_command.return_value = self.SECONDARY_CONFIG
+        for secondary in ({}, {"secondary": False}):
+            for state in STATES:
+                with self.subTest(secondary=secondary, state=state):
+                    set_module_args(
+                        {
+                            "config": [
+                                {
+                                    "name": "GigaEthernet2.0",
+                                    "ipv4": [
+                                        {"address": "10.99.0.1/30"},
+                                        {"address": "10.99.0.5/30", **secondary},
+                                    ],
+                                },
+                            ],
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        "ipv4 of GigaEthernet2.0 has more than one primary address"
+                        " (10.99.0.1/30, 10.99.0.5/30); set secondary: true on all but one"
+                    )
+
     def test_ix_l3_interfaces_parsed_address_forms(self) -> None:
         """Only address lines are read as addresses; autoconfig is read as autoconfig."""
         set_module_args({"running_config": ADDRESS_FORMS_CONFIG, "state": "parsed"})
