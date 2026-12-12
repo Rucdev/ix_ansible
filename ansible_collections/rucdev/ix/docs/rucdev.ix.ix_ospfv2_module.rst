@@ -1257,33 +1257,197 @@ Examples
 
     # Using merged
 
+    # Before state:
+    # -------------
+    # (no ip router ospf)
+
     - name: Configure OSPFv2 process 1
       rucdev.ix.ix_ospfv2:
         config:
           processes:
             - process_id: 1
-              router_id: 10.0.0.1
+              router_id: 192.0.2.1
               network:
-                - address: 10.0.0.0/24
+                - address: 192.0.2.0/24
                   area: "0"
+              areas:
+                - area_id: "1"
+                  stub:
+                    set: true
               passive_interfaces:
-                - GigaEthernet0.0
+                - GigaEthernet2.0
         state: merged
 
-    # Using deleted
+    # Commands sent:
+    # - ip router ospf 1
+    # - router-id 192.0.2.1
+    # - network 192.0.2.0/24 area 0
+    # - passive-interface GigaEthernet2.0
+    # - area 1
+    # - area 1 stub
 
-    - name: Remove OSPFv2 process 1
+    # Using replaced
+
+    # Before state:
+    # -------------
+    # ip router ospf 1
+    #   router-id 192.0.2.1
+    #   passive-interface GigaEthernet2.0
+    #   area 0
+    #   area 1
+    #   area 1 stub
+    #   network 192.0.2.0/24 area 0
+
+    - name: Replace the configuration of OSPFv2 process 1
       rucdev.ix.ix_ospfv2:
         config:
           processes:
             - process_id: 1
+              router_id: 192.0.2.1
+              network:
+                - address: 198.51.100.0/24
+                  area: "0"
+        state: replaced
+
+    # Commands sent:
+    # - ip router ospf 1
+    # - network 198.51.100.0/24 area 0
+    # - no network 192.0.2.0/24 area 0
+    # - no passive-interface GigaEthernet2.0
+    # - no area 1
+
+    # Using overridden
+
+    # Before state:
+    # -------------
+    # ip router ospf 1
+    #   router-id 192.0.2.1
+    #   area 0
+    #   network 198.51.100.0/24 area 0
+
+    - name: Override every OSPFv2 process
+      rucdev.ix.ix_ospfv2:
+        config:
+          processes:
+            - process_id: 2
+              router_id: 192.0.2.2
+              network:
+                - address: 192.0.2.0/24
+                  area: "0"
+        state: overridden
+
+    # Commands sent:
+    # - no ip router ospf 1
+    # - ip router ospf 2
+    # - router-id 192.0.2.2
+    # - network 192.0.2.0/24 area 0
+
+    # Using deleted
+
+    # Before state:
+    # -------------
+    # ip router ospf 2
+    #   router-id 192.0.2.2
+    #   area 0
+    #   network 192.0.2.0/24 area 0
+
+    - name: Remove OSPFv2 process 2
+      rucdev.ix.ix_ospfv2:
+        config:
+          processes:
+            - process_id: 2
         state: deleted
+
+    # Commands sent:
+    # - no ip router ospf 2
+
+    # Using gathered
+
+    # Before state:
+    # -------------
+    # ip router ospf 1
+    #   router-id 192.0.2.1
+    #   passive-interface GigaEthernet2.0
+    #   area 0
+    #   area 1
+    #   area 1 stub
+    #   network 192.0.2.0/24 area 0
+
+    - name: Gather the OSPFv2 configuration
+      rucdev.ix.ix_ospfv2:
+        state: gathered
+
+    # Task Output:
+    # gathered:
+    #   processes:
+    #     - process_id: 1
+    #       router_id: 192.0.2.1
+    #       areas:
+    #         - area_id: "0"
+    #         - area_id: "1"
+    #           stub:
+    #             set: true
+    #       network:
+    #         - address: 192.0.2.0/24
+    #           area: "0"
+    #       passive_interfaces:
+    #         - GigaEthernet2.0
+
+    # Using rendered
+
+    - name: Render the commands for provided configuration
+      rucdev.ix.ix_ospfv2:
+        config:
+          processes:
+            - process_id: 1
+              router_id: 192.0.2.1
+              network:
+                - address: 192.0.2.0/24
+                  area: "0"
+        state: rendered
+
+    # Task Output:
+    # rendered:
+    #   - ip router ospf 1
+    #   - router-id 192.0.2.1
+    #   - network 192.0.2.0/24 area 0
+
+    # Using parsed
+
+    - name: Parse the provided configuration
+      rucdev.ix.ix_ospfv2:
+        running_config: |
+          ip router ospf 1
+            router-id 192.0.2.1
+            passive-interface GigaEthernet2.0
+            area 0
+            area 1
+            area 1 stub
+            network 192.0.2.0/24 area 0
+          !
+        state: parsed
+
+    # Task Output:
+    # parsed:
+    #   processes:
+    #     - process_id: 1
+    #       router_id: 192.0.2.1
+    #       areas:
+    #         - area_id: "0"
+    #         - area_id: "1"
+    #           stub:
+    #             set: true
+    #       network:
+    #         - address: 192.0.2.0/24
+    #           area: "0"
+    #       passive_interfaces:
+    #         - GigaEthernet2.0
 
 
 
 Return Values
 -------------
-Common return values are documented `here <https://docs.ansible.com/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
+Common return values are documented `here <https://docs.ansible.com/projects/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
 
 .. raw:: html
 
