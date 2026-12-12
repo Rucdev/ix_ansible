@@ -1,11 +1,12 @@
 ---
 namespace: rucdev
 name: ix
-version: 0.2.0
+version: 0.3.0
 readme: README.md
 authors:
   - Yushi Takeda (@rucdev)
   - Chihiro Nakayama (@nakayumc0278)
+  - 結友 (@yuu61)
 description: Ansible collection for NEC UNIVERGE IX series routers
 license_file: LICENSE
 tags: [nec, ix, univerge, router, networking]
