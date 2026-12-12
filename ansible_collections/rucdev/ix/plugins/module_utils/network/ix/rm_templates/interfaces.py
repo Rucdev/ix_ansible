@@ -84,19 +84,4 @@ class InterfacesTemplate(IxNetworkTemplate):
                 },
             },
         },
-        {
-            "name": "mtu",
-            "getval": re.compile(
-                r"""
-                \s+ip\smtu\s(?P<mtu>\d+$)
-                $""",
-                re.VERBOSE,
-            ),
-            "setval": "ip mtu {{ mtu }}",
-            "result": {
-                "{{ name }}": {
-                    "mtu": "{{ mtu }}",
-                },
-            },
-        },
     ]

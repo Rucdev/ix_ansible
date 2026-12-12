@@ -75,8 +75,10 @@ class L3Interfaces(ResourceModule):
         self.validate_names(wantd)
         self.validate_entries(wantd)
         self.validate_autoconfig(wantd)
+        self.validate_mtu(wantd)
         self.validate_primaries(wantd)
         for each in wantd, haved:
+            self._take_mtu(each)
             self.list_to_dict(each)
         if self.state == "merged":
             self._warn_secondary_to_primary(wantd, haved)
@@ -102,6 +104,11 @@ class L3Interfaces(ResourceModule):
     def _compare(self, want: dict, have: dict) -> None:
         begin = len(self.commands)
         self._compare_lists(want=want, have=have)
+        self.compare(
+            parsers=["ipv4.mtu"],
+            want={"ipv4": {"mtu": want.pop("mtu", None)}},
+            have={"ipv4": {"mtu": have.pop("mtu", None)}},
+        )
         if len(self.commands) != begin:
             self.commands.insert(
                 begin,
@@ -359,6 +366,39 @@ class L3Interfaces(ResourceModule):
                         msg=f"ipv6 autoconfig of {name} has enable: false with default: true; "
                         "remove default to remove autoconfig, or set enable: true",
                     )
+
+    def validate_mtu(self, wantd: dict) -> None:
+        """Fail the module if the ipv4 entries of an interface give different mtu values.
+
+        IX has one "ip mtu" for an interface, so it cannot take both.
+        """
+        for name, want in wantd.items():
+            values = sorted({e["mtu"] for e in want.get("ipv4", []) if "mtu" in e})
+            if len(values) > 1:
+                self._module.fail_json(
+                    msg=f"ipv4 mtu of {name} is given with different values "
+                    f"({', '.join(map(str, values))}); IX has one ip mtu for an interface",
+                )
+
+    @staticmethod
+    def _take_mtu(param: dict) -> None:
+        """Move the mtu of the ipv4 entries of each interface out of the entries.
+
+        IX has one "ip mtu" for an interface, whichever entry gives it, so it
+        is compared on its own and not as an address. An entry left empty is
+        dropped.
+        """
+        for val in param.values():
+            if "ipv4" not in val:
+                continue
+            entries = []
+            for each in val["ipv4"]:
+                if "mtu" in each:
+                    val["mtu"] = each["mtu"]
+                entry = {k: v for k, v in each.items() if k != "mtu"}
+                if entry:
+                    entries.append(entry)
+            val["ipv4"] = entries
 
     def validate_primaries(self, wantd: dict) -> None:
         """Fail the module if an interface in wantd has more than one IPv4 primary.

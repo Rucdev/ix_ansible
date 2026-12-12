@@ -137,8 +137,9 @@ Parameters
                 <td>
                 </td>
                 <td>
-                        <div>MTU for a specific interface. Applicable for Ethernet interfaces only.</div>
-                        <div>Refer to vendor documentation for valid values.</div>
+                        <div>MTU of IPv4 on the interface (<code>ip mtu</code>), in octets.</div>
+                        <div>IX has one <code>ip mtu</code> for an interface. It can be given in any entry, with or without <em>address</em>. The module fails when the entries of an interface give different values.</div>
+                        <div><em>state=replaced</em>, <em>state=overridden</em> and <em>state=deleted</em> remove an <code>ip mtu</code> that is not given.</div>
                 </td>
             </tr>
             <tr>
