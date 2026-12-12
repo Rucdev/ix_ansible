@@ -8,7 +8,7 @@ rucdev.ix.ix_ospf_interfaces
 **Resource module to configure OSPF interfaces.**
 
 
-Version added: 1.1.0
+Version added: 0.2.0
 
 .. contents::
    :local:
@@ -614,10 +614,16 @@ Examples
 
     # Using merged
 
-    - name: Set OSPF interface parameters on GigaEthernet1.0
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   shutdown
+
+    - name: Set OSPF interface parameters on GigaEthernet2.0
       rucdev.ix.ix_ospf_interfaces:
         config:
-          - name: GigaEthernet1.0
+          - name: GigaEthernet2.0
             address_family:
               - afi: ipv4
                 cost: 10
@@ -627,19 +633,182 @@ Examples
                 cost: 20
         state: merged
 
-    # Using deleted
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - ip ospf cost 10
+    # - ip ospf dead-interval 20
+    # - ip ospf hello-interval 5
+    # - ipv6 ospf cost 20
 
-    - name: Remove the OSPF interface parameters of GigaEthernet1.0
+    # Using replaced
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   ipv6 ospf cost 20
+    #   ip ospf cost 10
+    #   ip ospf dead-interval 20
+    #   ip ospf hello-interval 5
+    #   shutdown
+
+    - name: Replace the OSPF interface parameters of GigaEthernet2.0
+      rucdev.ix.ix_ospf_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            address_family:
+              - afi: ipv4
+                cost: 30
+                interface_type: point-to-point
+        state: replaced
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - ip ospf cost 30
+    # - no ip ospf dead-interval 20
+    # - no ip ospf hello-interval 5
+    # - ip ospf network point-to-point
+    # - no ipv6 ospf cost 20
+
+    # Using overridden
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet1.0
+    #   ip address 192.0.2.1/24
+    #   ip ospf cost 10
+    #   ip ospf network point-to-point
+    #   no shutdown
+    # !
+    # interface GigaEthernet2.0
+    #   ip address 198.51.100.1/24
+    #   ipv6 ospf cost 20
+    #   shutdown
+
+    - name: Override the OSPF interface parameters of every interface
       rucdev.ix.ix_ospf_interfaces:
         config:
           - name: GigaEthernet1.0
+            address_family:
+              - afi: ipv4
+                interface_type: point-to-point
+        state: overridden
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - no ipv6 ospf cost 20
+    # - interface GigaEthernet1.0
+    # - no ip ospf cost 10
+
+    # Using deleted
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   ip ospf cost 30
+    #   ip ospf network point-to-point
+    #   shutdown
+
+    - name: Remove the OSPF interface parameters of GigaEthernet2.0
+      rucdev.ix.ix_ospf_interfaces:
+        config:
+          - name: GigaEthernet2.0
         state: deleted
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - no ip ospf cost 30
+    # - no ip ospf network point-to-point
+
+    # Using gathered
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet1.0
+    #   ip address 192.168.1.1/24
+    #   ip ospf network point-to-point
+    #   no shutdown
+    # !
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   ipv6 ospf cost 20
+    #   ip ospf cost 10
+    #   ip ospf dead-interval 20
+    #   ip ospf hello-interval 5
+    #   shutdown
+
+    - name: Gather the OSPF interface parameters
+      rucdev.ix.ix_ospf_interfaces:
+        state: gathered
+
+    # Task Output:
+    # gathered:
+    #   - name: GigaEthernet1.0
+    #     address_family:
+    #       - afi: ipv4
+    #         interface_type: point-to-point
+    #   - name: GigaEthernet2.0
+    #     address_family:
+    #       - afi: ipv4
+    #         cost: 10
+    #         dead_interval: 20
+    #         hello_interval: 5
+    #       - afi: ipv6
+    #         cost: 20
+
+    # Using rendered
+
+    - name: Render the commands for provided configuration
+      rucdev.ix.ix_ospf_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            address_family:
+              - afi: ipv4
+                cost: 10
+                interface_type: point-to-point
+              - afi: ipv6
+                cost: 20
+        state: rendered
+
+    # Task Output:
+    # rendered:
+    #   - interface GigaEthernet2.0
+    #   - ip ospf cost 10
+    #   - ip ospf network point-to-point
+    #   - ipv6 ospf cost 20
+
+    # Using parsed
+
+    - name: Parse the provided configuration
+      rucdev.ix.ix_ospf_interfaces:
+        running_config: |
+          interface GigaEthernet2.0
+            ip address 192.0.2.1/24
+            ipv6 ospf cost 20
+            ip ospf cost 10
+            ip ospf dead-interval 20
+            ip ospf hello-interval 5
+            shutdown
+          !
+        state: parsed
+
+    # Task Output:
+    # parsed:
+    #   - name: GigaEthernet2.0
+    #     address_family:
+    #       - afi: ipv4
+    #         cost: 10
+    #         dead_interval: 20
+    #         hello_interval: 5
+    #       - afi: ipv6
+    #         cost: 20
 
 
 
 Return Values
 -------------
-Common return values are documented `here <https://docs.ansible.com/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
+Common return values are documented `here <https://docs.ansible.com/projects/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
 
 .. raw:: html
 

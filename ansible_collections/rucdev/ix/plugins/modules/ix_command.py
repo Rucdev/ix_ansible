@@ -25,12 +25,12 @@ module: ix_command
 author: Yushi Takeda (@rucdev)
 short_description: Run commands on remote NEC IX devices.
 description:
-  - Send arbitrary commands to an ix node and returns the results read from the device
+  - Send arbitrary commands to an IX node and return the results read from the device.
 version_added: 0.1.0
 options:
   commands:
     description:
-      - List of commands to send to the remote ix device.
+      - List of commands to send to the remote IX device.
         The resulting output from the command is returned.
         If the I(wait_for) argument is provided, the module
         is not returned until the condition is satisfied or
@@ -53,7 +53,7 @@ options:
     elements: str
   retries:
     description:
-      - Specifies the number of retries a command should by tried before it is considered
+      - Specifies the number of retries a command should be tried before it is considered
         failed. The command is run on the target device every retry and evaluated against
         the I(wait_for) conditions.
     default: 9
@@ -68,7 +68,7 @@ options:
 """
 
 EXAMPLES = """
-- name: Get show running config
+- name: Get the running-config
   rucdev.ix.ix_command:
     commands: show running-config
 
@@ -76,7 +76,16 @@ EXAMPLES = """
   rucdev.ix.ix_command:
     commands:
       - show clock
-      - show vlans
+      - show ip route
+
+# Task Output (stdout_lines):
+# stdout_lines:
+#   - - Saturday, 12 December 2026 18:09:50 +09 00
+#   - - IP Routing Table - 3 entries, 1 hidden, 2044 frees
+#     - 'Entries: 2 Connected, 1 Static, 0 RIP, 0 OSPF, 0 BGP'
+#     - ...
+#     - S*   0.0.0.0/0 [1/1] via 192.0.2.254, GigaEthernet0.0, 7d5h40m47s
+#     - ...
 
 - name: Run show version and check to see if output contains IX
   rucdev.ix.ix_command:
