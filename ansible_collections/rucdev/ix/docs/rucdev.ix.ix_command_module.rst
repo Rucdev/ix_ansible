@@ -17,7 +17,7 @@ Version added: 0.1.0
 
 Synopsis
 --------
-- Send arbitrary commands to an ix node and returns the results read from the device
+- Send arbitrary commands to an IX node and return the results read from the device.
 
 
 
@@ -47,7 +47,7 @@ Parameters
                 <td>
                 </td>
                 <td>
-                        <div>List of commands to send to the remote ix device. The resulting output from the command is returned. If the <em>wait_for</em> argument is provided, the module is not returned until the condition is satisfied or the number of retries has expired. If a command sent to the device requires answering a prompt, it is possible to pass a dict containing <em>command</em>, <em>answer</em> and <em>prompt</em>.</div>
+                        <div>List of commands to send to the remote IX device. The resulting output from the command is returned. If the <em>wait_for</em> argument is provided, the module is not returned until the condition is satisfied or the number of retries has expired. If a command sent to the device requires answering a prompt, it is possible to pass a dict containing <em>command</em>, <em>answer</em> and <em>prompt</em>.</div>
                 </td>
             </tr>
             <tr>
@@ -79,7 +79,7 @@ Parameters
                         <b>Default:</b><br/><div style="color: blue">9</div>
                 </td>
                 <td>
-                        <div>Specifies the number of retries a command should by tried before it is considered failed. The command is run on the target device every retry and evaluated against the <em>wait_for</em> conditions.</div>
+                        <div>Specifies the number of retries a command should be tried before it is considered failed. The command is run on the target device every retry and evaluated against the <em>wait_for</em> conditions.</div>
                 </td>
             </tr>
             <tr>
@@ -110,7 +110,7 @@ Examples
 
 .. code-block:: yaml
 
-    - name: Get show running config
+    - name: Get the running-config
       rucdev.ix.ix_command:
         commands: show running-config
 
@@ -118,7 +118,16 @@ Examples
       rucdev.ix.ix_command:
         commands:
           - show clock
-          - show vlans
+          - show ip route
+
+    # Task Output (stdout_lines):
+    # stdout_lines:
+    #   - - Saturday, 12 December 2026 18:09:50 +09 00
+    #   - - IP Routing Table - 3 entries, 1 hidden, 2044 frees
+    #     - 'Entries: 2 Connected, 1 Static, 0 RIP, 0 OSPF, 0 BGP'
+    #     - ...
+    #     - S*   0.0.0.0/0 [1/1] via 192.0.2.254, GigaEthernet0.0, 7d5h40m47s
+    #     - ...
 
     - name: Run show version and check to see if output contains IX
       rucdev.ix.ix_command:
@@ -129,7 +138,7 @@ Examples
 
 Return Values
 -------------
-Common return values are documented `here <https://docs.ansible.com/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
+Common return values are documented `here <https://docs.ansible.com/projects/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
 
 .. raw:: html
 
