@@ -26,6 +26,7 @@ build_ignore:
   - .gitignore
   - .python-version
   - .yamllint
+  - CONTRIBUTING.md
   - pyproject.toml
   - run.yml
   # Local environments, caches and scratch directories.
