@@ -7,3 +7,6 @@ debugs/
 uv.lock
 
 collectons/
+
+# What ansible-galaxy collection build writes to the repository root.
+/rucdev-ix-*.tar.gz
