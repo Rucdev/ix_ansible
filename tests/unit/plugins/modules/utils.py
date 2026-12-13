@@ -11,7 +11,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from ansible.module_utils import basic
-from ansible.module_utils._text import to_bytes
+from ansible.module_utils.common.text.converters import to_bytes
 
 # Names that ast.literal_eval reads as Python values ("1e3" as 1000.0, "0x10"
 # as 16, "None" as None). IX shows them as they are given, so the modules must

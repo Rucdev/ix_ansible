@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from ansible.errors import AnsibleConnectionFailure
-from ansible.module_utils._text import to_text
+from ansible.module_utils.common.text.converters import to_text
 
 from ansible_collections.rucdev.ix.plugins.cliconf import ix
 
