@@ -58,17 +58,17 @@ notice-rgx = '(?i)(?:copyright\b|\(c\)\s+\d{4})'
 # come after DOCUMENTATION, EXAMPLES and RETURN, in modules and in plugins.
 # EXE001: modules start with "#!/usr/bin/python", and the shebang test of
 # ansible-test requires modules not to be executable.
-"ansible_collections/rucdev/ix/plugins/modules/*.py" = ["E402", "EXE001"]
-"ansible_collections/rucdev/ix/plugins/cliconf/*.py" = ["E402"]
+"plugins/modules/*.py" = ["E402", "EXE001"]
+"plugins/cliconf/*.py" = ["E402"]
 # Every __init__.py stays empty, without a docstring or a copyright notice. The
 # empty-init test of ansible-test requires that under plugins/modules and
 # tests/unit, and the other packages follow the same rule.
-"ansible_collections/rucdev/ix/**/__init__.py" = ["CPY001", "D104"]
+"**/__init__.py" = ["CPY001", "D104"]
 # pytest checks results with assert statements.
-"ansible_collections/rucdev/ix/tests/**" = ["S101"]
+"tests/**" = ["S101"]
 # These methods keep the signatures of CliconfBase in ansible.netcommon,
 # which calls them with keyword arguments (including "format").
-"ansible_collections/rucdev/ix/plugins/cliconf/ix.py" = [
+"plugins/cliconf/ix.py" = [
     "A002",
     "ARG002",
     "FBT001",
@@ -78,10 +78,10 @@ notice-rgx = '(?i)(?:copyright\b|\(c\)\s+\d{4})'
 ]
 # ansible.netcommon calls get_facts(legacy_facts_type=...), which this
 # collection does not use.
-"ansible_collections/rucdev/ix/plugins/module_utils/network/ix/facts/facts.py" = ["ARG002"]
+"plugins/module_utils/network/ix/facts/facts.py" = ["ARG002"]
 # AnsibleModule exposes the persistent connection only as _socket_path and
 # the diff mode only as _diff.
-"ansible_collections/rucdev/ix/plugins/module_utils/network/ix/ix.py" = ["SLF001"]
-"ansible_collections/rucdev/ix/plugins/modules/ix_config.py" = ["SLF001"]
+"plugins/module_utils/network/ix/ix.py" = ["SLF001"]
+"plugins/modules/ix_config.py" = ["SLF001"]
 # Module arguments are set the same way as in ansible.module_utils.testing.
-"ansible_collections/rucdev/ix/tests/unit/plugins/modules/utils.py" = ["SLF001"]
+"tests/unit/plugins/modules/utils.py" = ["SLF001"]

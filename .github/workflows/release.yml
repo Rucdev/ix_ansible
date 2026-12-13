@@ -22,9 +22,6 @@ jobs:
     environment: release
     permissions:
       contents: write  # Needed to create the GitHub Release.
-    defaults:
-      run:
-        working-directory: ansible_collections/rucdev/ix
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,16 +44,19 @@ jobs:
             exit 1
           fi
 
+      # The checkout is the collection root, so the tarball goes outside it.
+      # ansible-galaxy creates the output directory before it collects the files,
+      # and would otherwise pack an empty dist/ into the tarball.
       - name: Build collection
-        run: ansible-galaxy collection build --output-path "${GITHUB_WORKSPACE}/dist"
+        run: ansible-galaxy collection build --output-path "${RUNNER_TEMP}/dist"
 
       - name: Publish to Ansible Galaxy
         env:
           GALAXY_API_KEY: ${{ secrets.GALAXY_API_KEY }}
-        run: ansible-galaxy collection publish "${GITHUB_WORKSPACE}"/dist/rucdev-ix-*.tar.gz --token "${GALAXY_API_KEY}"
+        run: ansible-galaxy collection publish "${RUNNER_TEMP}"/dist/rucdev-ix-*.tar.gz --token "${GALAXY_API_KEY}"
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" "${GITHUB_WORKSPACE}"/dist/rucdev-ix-*.tar.gz --repo "${GITHUB_REPOSITORY}" --generate-notes --verify-tag
+        run: gh release create "${GITHUB_REF_NAME}" "${RUNNER_TEMP}"/dist/rucdev-ix-*.tar.gz --repo "${GITHUB_REPOSITORY}" --generate-notes --verify-tag
 ...
