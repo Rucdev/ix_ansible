@@ -72,7 +72,7 @@ jobs:
         run: uvx zizmor@1.33.1 --offline --persona=auditor .
 
       - name: ansible-lint
-        run: uvx --with ansible-core==2.21.6 ansible-lint@26.11.1 --offline
+        run: uvx --with ansible-core==2.22.1 ansible-lint@26.11.1 --offline
 
   build:
     name: Build
@@ -88,7 +88,7 @@ jobs:
 
       # Same version and command as the release workflow.
       - name: Install ansible-core
-        run: python -m pip install "ansible-core==2.21.6"
+        run: python -m pip install "ansible-core==2.22.1"
 
       - name: Build collection
         run: ansible-galaxy collection build --output-path "${RUNNER_TEMP}/dist"
