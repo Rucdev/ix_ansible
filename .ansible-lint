@@ -21,4 +21,11 @@ mock_roles:
   - ansible_network.cli_rm_builder.run
 exclude_paths:
   - tests/output/
+# ansible-lint 26.11.1 counts ansible-core only up to 2.19 as supported, so
+# meta-runtime rejects requires_ansible ">=2.20.0" (ansible/ansible-lint#5236).
+# These are the ansible-core versions that are still maintained.
+supported_ansible_also:
+  - "2.20."
+  - "2.21."
+  - "2.22."
 ...

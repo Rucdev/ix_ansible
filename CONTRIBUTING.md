@@ -57,8 +57,9 @@ cd ~/src/ansible_collections/rucdev/ix
 ansible-test units --venv --python 3.13
 ```
 
-CI runs pytest with ansible-core 2.20, 2.21 and 2.22 on Python 3.13, and in
-the `pyproject.toml` environment (see below).
+CI runs pytest with each supported ansible-core version (see
+[Supported ansible-core versions](#supported-ansible-core-versions)) on
+Python 3.13, and in the `pyproject.toml` environment (see below).
 
 ## Sanity tests
 
@@ -67,8 +68,27 @@ cd ~/src/ansible_collections/rucdev/ix
 ansible-test sanity --docker default
 ```
 
-`--docker` also works with Podman. CI runs this with ansible-core 2.20, 2.21
-and 2.22.
+`--docker` also works with Podman. CI runs this with each supported
+ansible-core version.
+
+## Supported ansible-core versions
+
+The collection supports the ansible-core versions that are still maintained
+(see the
+[ansible-core support matrix](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html#ansible-core-support-matrix)),
+and CI runs the sanity and unit tests with each of them. `requires_ansible`
+in `meta/runtime.yml` is the oldest of them.
+
+- When a new ansible-core version is released, add it to the matrix of the
+  sanity and units jobs in `.github/workflows/ci.yml`, with a
+  `tests/sanity/ignore-<version>.txt` for it.
+- When a version reaches its end of life, remove it from the matrix, delete
+  its ignore file, and raise `requires_ansible` to the oldest version left.
+  Then regenerate the README (see [Documentation](#documentation)): its
+  "Ansible version compatibility" section shows `requires_ansible`.
+- ansible-lint checks that `requires_ansible` names a supported version,
+  from a list that can lag behind ansible-core. If it rejects one, add the
+  version to `supported_ansible_also` in `.ansible-lint`.
 
 ## Linters
 

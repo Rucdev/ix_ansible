@@ -1,5 +1,5 @@
 ---
-requires_ansible: ">=2.15.0"
+requires_ansible: ">=2.20.0"
 plugin_routing:
   modules:
     ix_device_interfaces:
