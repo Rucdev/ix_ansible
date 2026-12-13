@@ -10,6 +10,15 @@ enable_list:
   - no-same-owner
   - only-builtins
   - role-argument-spec
+skip_list:
+  # ansible-lint applies the .yamllint of the repository root, which requires
+  # "..." at the end of each document, to the YAML in the module documentation
+  # too, where no document has one. yamllint still checks the YAML files.
+  - yaml[document-end]
+# run.yml calls the role of ansible_network.cli_rm_builder (the scaffolding
+# tool for resource modules), which is not installed for linting.
+mock_roles:
+  - ansible_network.cli_rm_builder.run
 exclude_paths:
   - tests/output/
 ...

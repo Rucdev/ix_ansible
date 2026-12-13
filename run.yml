@@ -1,5 +1,6 @@
 ---
-- hosts: localhost
+- name: Scaffold a resource module with cli_rm_builder
+  hosts: localhost
   gather_facts: true
   roles:
     - ansible_network.cli_rm_builder.run
