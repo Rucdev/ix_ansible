@@ -26,7 +26,7 @@ collections:
 ## Requirements
 
 - `ansible-core` >= 2.20.0
-- `ansible.netcommon` >= 7.1.0 (installed automatically as a dependency)
+- `ansible.netcommon` >= 8.6.0 (installed automatically as a dependency)
 
 ## Using this collection
 
