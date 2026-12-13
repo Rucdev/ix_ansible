@@ -100,8 +100,10 @@ commands of its steps from the repository root.
 ## The pyproject.toml environment
 
 `pyproject.toml` holds the settings of black and ruff, and the dependencies of
-a uv environment for development (ansible 6.4.0, Python 3.10). To run the unit
-tests in it:
+a uv environment for development: ansible 15.1.0 on Python 3.13. The ansible
+package includes ansible-core 2.22.1 and ansible.netcommon 8.8.0, so this
+environment does not need the netcommon installed next to the collection. To
+run the unit tests in it:
 
 ```bash
 cd ~/src

@@ -28,8 +28,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.2
 
-      # Each tool runs in its own environment with a pinned version. ansible-lint
-      # and zizmor cannot share the pyproject.toml environment (ansible 6.4.0).
+      # Each tool runs in its own environment with a pinned version, apart from
+      # the pyproject.toml environment.
       - name: black
         run: uvx black@26.10.1 --check --diff .
 
@@ -201,8 +201,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
 
       # Same environment as local development: pyproject.toml, which pins ansible
-      # to 6.4.0 (ansible-core 2.13). That is older than requires_ansible, so this
-      # only checks the development environment, not a supported version.
+      # to 15.1.0 (ansible-core 2.22.1). The tests use the ansible.netcommon that
+      # comes with it, not one that ansible-galaxy installs.
       - name: Install dependencies
         run: uv sync --project ansible_collections/rucdev/ix
 
