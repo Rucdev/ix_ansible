@@ -74,6 +74,48 @@ jobs:
       - name: ansible-lint
         run: uvx --with ansible-core==2.21.6 ansible-lint@26.11.1 --offline
 
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # Same version and command as the release workflow.
+      - name: Install ansible-core
+        run: python -m pip install "ansible-core==2.21.6"
+
+      - name: Build collection
+        run: ansible-galaxy collection build --output-path "${RUNNER_TEMP}/dist"
+
+      # The repository root is the collection root, so a file added there goes
+      # into the tarball unless build_ignore in galaxy.yml lists it.
+      - name: Check the top-level entries of the tarball
+        run: |
+          expected='.ansible-lint
+          .ansible-lint-ignore
+          FILES.json
+          LICENSE
+          MANIFEST.json
+          README.md
+          docs
+          meta
+          plugins
+          requirements.txt
+          test-requirements.txt
+          tests'
+          actual="$(tar -tzf "${RUNNER_TEMP}"/dist/rucdev-ix-*.tar.gz | cut -d / -f 1 | LC_ALL=C sort -u)"
+          if [ "${actual}" != "${expected}" ]; then
+            echo "::error::The top-level entries of the tarball changed; update build_ignore in galaxy.yml or this list."
+            diff <(echo "${expected}") <(echo "${actual}")
+            exit 1
+          fi
+
   sanity:
     name: Sanity (ansible-core ${{ matrix.ansible-core }})
     runs-on: ubuntu-24.04
