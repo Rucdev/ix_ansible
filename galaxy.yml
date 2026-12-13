@@ -13,6 +13,7 @@ tags: [nec, ix, univerge, router, networking]
 dependencies:
   "ansible.netcommon": ">=7.1.0"
 repository: https://github.com/Rucdev/ix_ansible.git
+documentation: https://github.com/Rucdev/ix_ansible/tree/main/docs
 homepage: https://github.com/Rucdev/ix_ansible
 issues: https://github.com/Rucdev/ix_ansible/issues
 # The repository root is the collection root, so the build would also pick up

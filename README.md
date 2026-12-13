@@ -9,7 +9,8 @@ that manage parts of the configuration declaratively.
 
 ## Installation
 
-Install the collection from Ansible Galaxy:
+Install the collection from
+[Ansible Galaxy](https://galaxy.ansible.com/ui/repo/published/rucdev/ix/):
 
 ```bash
 ansible-galaxy collection install rucdev.ix
