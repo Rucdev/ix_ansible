@@ -8,7 +8,7 @@ rucdev.ix.ix_interfaces
 **Resource module to configure interface.**
 
 
-Version added: 1.1.0
+Version added: 0.2.0
 
 .. contents::
    :local:
@@ -86,6 +86,7 @@ Parameters
                 <td>
                         <div>Administrative state of the interface.</div>
                         <div>Set the value to <code>true</code> to administratively enable the interface or <code>false</code> to disable it.</div>
+                        <div><em>state=deleted</em>, and <em>state=overridden</em> for the interfaces that are not in <em>config</em>, shut the interface down (<code>shutdown</code>), as <span class='module'>cisco.ios.ios_interfaces</span> does. Give the interface that you reach the device through in <em>config</em> of <em>state=overridden</em>.</div>
                 </td>
             </tr>
             <tr>
@@ -169,53 +170,171 @@ Examples
 .. code-block:: yaml
 
     # Using merged
-    #
-    #
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   no ip address
+    #   shutdown
+
     - name: Merge provided configuration with device configuration
       rucdev.ix.ix_interfaces:
         config:
-          - name: GigaEthernet0.0
-            description: Configured and Merged by Ansible Network
-            enabled: true
+          - name: GigaEthernet2.0
+            description: Configured by Ansible
         state: merged
 
-
-    # Using deleted
-
-    #
-    - name: Delete or return interface parameters to default settings
-      rucdev.ix.ix_interfaces:
-        config:
-          - name: GigaEthernet0.0
-        state: deleted
-
-    # Using overridden
-
-    - name: Overrides all device configuration with provided configuration
-      rucdev.ix.ix_interfaces:
-        config:
-          - name: GigaEthernet0.0
-            enabled: true
-          - name: GigaEthernet1.0
-            description: Configured and Overridden by Ansible Network
-        state: overridden
-
+    # Commands sent (enabled defaults to true):
+    # - interface GigaEthernet2.0
+    # - description Configured by Ansible
+    # - no shutdown
 
     # Using replaced
 
-    - name: Replaces device configuration of listed interfaces with provided configuration
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   description Configured by Ansible
+    #   no ip address
+    #   no shutdown
+
+    - name: Replace the configuration of GigaEthernet2.0
+      rucdev.ix.ix_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            description: Replaced by Ansible
+            enabled: false
+        state: replaced
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - description Replaced by Ansible
+    # - shutdown
+
+    # Using overridden
+
+    # overridden removes the description of every interface that is not in config
+    # and shuts it down. Give the interface that you reach the device through
+    # (here GigaEthernet0.0), or the task shuts it down.
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet0.0
+    #   ip address 192.168.1.1/24
+    #   no shutdown
+    # !
+    # interface GigaEthernet1.0
+    #   description Uplink
+    #   no ip address
+    #   no shutdown
+    # !
+    # interface GigaEthernet2.0
+    #   no ip address
+    #   shutdown
+
+    - name: Override the configuration of every interface
       rucdev.ix.ix_interfaces:
         config:
           - name: GigaEthernet0.0
-            description: Configured and Replaced by Ansible Network
+            enabled: true
+          - name: GigaEthernet2.0
+            description: Configured by Ansible
+        state: overridden
+
+    # Commands sent:
+    # - interface GigaEthernet1.0
+    # - no description Uplink
+    # - shutdown
+    # - interface GigaEthernet2.0
+    # - description Configured by Ansible
+    # - no shutdown
+
+    # Using deleted
+
+    # deleted removes the description and shuts the interface down.
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   description Configured by Ansible
+    #   no ip address
+    #   no shutdown
+
+    - name: Delete the configuration of GigaEthernet2.0
+      rucdev.ix.ix_interfaces:
+        config:
+          - name: GigaEthernet2.0
+        state: deleted
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - no description Configured by Ansible
+    # - shutdown
+
+    # Using gathered
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet0.0
+    #   ip address 192.168.1.1/24
+    #   no shutdown
+    # !
+    # interface GigaEthernet2.0
+    #   description Configured by Ansible
+    #   no ip address
+    #   shutdown
+
+    - name: Gather the configuration of the interfaces
+      rucdev.ix.ix_interfaces:
+        state: gathered
+
+    # Task Output:
+    # gathered:
+    #   - name: GigaEthernet0.0
+    #     enabled: true
+    #   - name: GigaEthernet2.0
+    #     description: Configured by Ansible
+    #     enabled: false
+
+    # Using rendered
+
+    - name: Render the commands for provided configuration
+      rucdev.ix.ix_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            description: Configured by Ansible
             enabled: false
-        state: replaced
+        state: rendered
+
+    # Task Output:
+    # rendered:
+    #   - interface GigaEthernet2.0
+    #   - description Configured by Ansible
+    #   - shutdown
+
+    # Using parsed
+
+    - name: Parse the provided configuration
+      rucdev.ix.ix_interfaces:
+        running_config: |
+          interface GigaEthernet2.0
+            description Configured by Ansible
+            no ip address
+            shutdown
+          !
+        state: parsed
+
+    # Task Output:
+    # parsed:
+    #   - name: GigaEthernet2.0
+    #     description: Configured by Ansible
+    #     enabled: false
 
 
 
 Return Values
 -------------
-Common return values are documented `here <https://docs.ansible.com/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
+Common return values are documented `here <https://docs.ansible.com/projects/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
 
 .. raw:: html
 

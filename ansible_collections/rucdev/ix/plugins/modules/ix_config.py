@@ -213,11 +213,21 @@ EXAMPLES = """
   rucdev.ix.ix_config:
     lines: hostname {{ inventory_hostname }}
 
+# Commands sent (for the host router1, when the hostname was another one):
+# - hostname router1
+
 - name: Configure GigaEthernet interface
   rucdev.ix.ix_config:
-    lines: ip address 192.168.1.1/24
+    lines:
+      - description Configured by Ansible
+      - ip address 192.0.2.1/24
     parents:
-      - interface GigaEthernet0.0
+      - interface GigaEthernet2.0
+
+# Commands sent (when GigaEthernet2.0 had neither line):
+# - interface GigaEthernet2.0
+# - description Configured by Ansible
+# - ip address 192.0.2.1/24
 """
 
 RETURN = """"""

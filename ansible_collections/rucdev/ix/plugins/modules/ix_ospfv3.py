@@ -200,27 +200,188 @@ options:
 EXAMPLES = """
 # Using merged
 
+# Before state:
+# -------------
+# (no ipv6 router ospf)
+
 - name: Configure OSPFv3 process 1
   rucdev.ix.ix_ospfv3:
     config:
       processes:
         - process_id: 1
-          router_id: 10.0.0.1
+          router_id: 192.0.2.1
           network:
-            - interface: GigaEthernet1.0
+            - interface: GigaEthernet2.0
               area: "0"
+          areas:
+            - area_id: "1"
+              stub:
+                set: true
           passive_interfaces:
-            - GigaEthernet0.0
+            - GigaEthernet2.0
     state: merged
 
-# Using deleted
+# Commands sent:
+# - ipv6 router ospf 1
+# - router-id 192.0.2.1
+# - network GigaEthernet2.0 area 0
+# - passive-interface GigaEthernet2.0
+# - area 1
+# - area 1 stub
 
-- name: Remove OSPFv3 process 1
+# Using replaced
+
+# Before state:
+# -------------
+# ipv6 router ospf 1
+#   router-id 192.0.2.1
+#   area 0
+#   area 1 stub
+#   network GigaEthernet2.0 area 0
+#   passive-interface GigaEthernet2.0
+
+- name: Replace the configuration of OSPFv3 process 1
   rucdev.ix.ix_ospfv3:
     config:
       processes:
         - process_id: 1
+          router_id: 192.0.2.1
+          network:
+            - interface: Loopback0.0
+              area: "0"
+    state: replaced
+
+# Commands sent:
+# - ipv6 router ospf 1
+# - network Loopback0.0 area 0
+# - no network GigaEthernet2.0 area 0
+# - no passive-interface GigaEthernet2.0
+# - no area 1
+
+# Using overridden
+
+# Before state:
+# -------------
+# ipv6 router ospf 1
+#   router-id 192.0.2.1
+#   area 0
+#   network Loopback0.0 area 0
+
+- name: Override every OSPFv3 process
+  rucdev.ix.ix_ospfv3:
+    config:
+      processes:
+        - process_id: 2
+          router_id: 192.0.2.2
+          network:
+            - interface: GigaEthernet2.0
+              area: "0"
+    state: overridden
+
+# Commands sent:
+# - no ipv6 router ospf 1
+# - ipv6 router ospf 2
+# - router-id 192.0.2.2
+# - network GigaEthernet2.0 area 0
+
+# Using deleted
+
+# Before state:
+# -------------
+# ipv6 router ospf 2
+#   router-id 192.0.2.2
+#   area 0
+#   network GigaEthernet2.0 area 0
+
+- name: Remove OSPFv3 process 2
+  rucdev.ix.ix_ospfv3:
+    config:
+      processes:
+        - process_id: 2
     state: deleted
+
+# Commands sent:
+# - no ipv6 router ospf 2
+
+# Using gathered
+
+# Before state:
+# -------------
+# ipv6 router ospf 1
+#   router-id 192.0.2.1
+#   area 0
+#   area 1 stub
+#   network GigaEthernet2.0 area 0
+#   passive-interface GigaEthernet2.0
+
+- name: Gather the OSPFv3 configuration
+  rucdev.ix.ix_ospfv3:
+    state: gathered
+
+# Task Output:
+# gathered:
+#   processes:
+#     - process_id: 1
+#       router_id: 192.0.2.1
+#       areas:
+#         - area_id: "0"
+#         - area_id: "1"
+#           stub:
+#             set: true
+#       network:
+#         - interface: GigaEthernet2.0
+#           area: "0"
+#       passive_interfaces:
+#         - GigaEthernet2.0
+
+# Using rendered
+
+- name: Render the commands for provided configuration
+  rucdev.ix.ix_ospfv3:
+    config:
+      processes:
+        - process_id: 1
+          router_id: 192.0.2.1
+          network:
+            - interface: GigaEthernet2.0
+              area: "0"
+    state: rendered
+
+# Task Output:
+# rendered:
+#   - ipv6 router ospf 1
+#   - router-id 192.0.2.1
+#   - network GigaEthernet2.0 area 0
+
+# Using parsed
+
+- name: Parse the provided configuration
+  rucdev.ix.ix_ospfv3:
+    running_config: |
+      ipv6 router ospf 1
+        router-id 192.0.2.1
+        area 0
+        area 1 stub
+        network GigaEthernet2.0 area 0
+        passive-interface GigaEthernet2.0
+      !
+    state: parsed
+
+# Task Output:
+# parsed:
+#   processes:
+#     - process_id: 1
+#       router_id: 192.0.2.1
+#       areas:
+#         - area_id: "0"
+#         - area_id: "1"
+#           stub:
+#             set: true
+#       network:
+#         - interface: GigaEthernet2.0
+#           area: "0"
+#       passive_interfaces:
+#         - GigaEthernet2.0
 """
 
 RETURN = """

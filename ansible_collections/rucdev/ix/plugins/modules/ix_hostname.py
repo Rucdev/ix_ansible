@@ -57,7 +57,6 @@ EXAMPLES = """
 
 # Before state:
 # -------------
-# Router(config)# show running-config
 # (no hostname line)
 
 - name: Set hostname
@@ -73,7 +72,6 @@ EXAMPLES = """
 
 # Before state:
 # -------------
-# Router1(config)# show running-config
 # hostname Router1
 
 - name: Remove hostname
@@ -84,6 +82,10 @@ EXAMPLES = """
 # - no hostname
 
 # Using gathered
+
+# Before state:
+# -------------
+# hostname Router1
 
 - name: Gather hostname
   rucdev.ix.ix_hostname:

@@ -8,7 +8,7 @@ rucdev.ix.ix_l3_interfaces
 **Resource module to configure L3 interfaces.**
 
 
-Version added: 1.1.0
+Version added: 0.2.0
 
 .. contents::
    :local:
@@ -392,56 +392,205 @@ Examples
 .. code-block:: yaml
 
     # Using merged
-    #
-    #
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   no ip address
+    #   shutdown
+
     - name: Merge provided configuration with device configuration
       rucdev.ix.ix_l3_interfaces:
         config:
-          - name: GigaEthernet0.0
+          - name: GigaEthernet2.0
             ipv4:
-              - address: 192.168.1.1/24
+              - address: 192.0.2.1/24
+              - address: 198.51.100.1/24
+                secondary: true
+            ipv6:
+              - address: 2001:db8::1/64
         state: merged
 
-
-    # Using deleted
-
-    #
-    - name: Delete or return interface parameters to default settings
-      rucdev.ix.ix_l3_interfaces:
-        config:
-          - name: GigaEthernet0.0
-        state: deleted
-
-    # Using overridden
-
-    - name: Overrides all device configuration with provided configuration
-      rucdev.ix.ix_l3_interfaces:
-        config:
-          - name: GigaEthernet0.0
-            ipv4:
-              - address: 192.168.1.1/24
-          - name: GigaEthernet1.0
-            ipv6:
-              - autoconfig:
-                  enable: true
-        state: overridden
-
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - ip address 192.0.2.1/24
+    # - ip address 198.51.100.1/24 secondary
+    # - ipv6 address 2001:db8::1/64
 
     # Using replaced
 
-    - name: Replaces device configuration of listed interfaces with provided configuration
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   ip address 198.51.100.1/24 secondary
+    #   ipv6 address 2001:db8::1/64
+    #   shutdown
+
+    - name: Replace the configuration of GigaEthernet2.0
+      rucdev.ix.ix_l3_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            ipv4:
+              - address: 192.0.2.1/24
+                mtu: 1400
+            ipv6:
+              - autoconfig:
+                  enable: true
+        state: replaced
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - no ip address 198.51.100.1/24 secondary
+    # - no ipv6 address 2001:db8::1/64
+    # - ipv6 address autoconfig
+    # - ip mtu 1400
+
+    # Using overridden
+
+    # overridden also removes the addresses of every interface that is not in
+    # config. Give the interface that you reach the device through (here
+    # GigaEthernet0.0), or the task removes its address.
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet0.0
+    #   ip address 192.168.1.1/24
+    #   no shutdown
+    # !
+    # interface GigaEthernet1.0
+    #   ip address 192.0.2.1/24
+    #   ipv6 address 2001:db8::1/64
+    #   no shutdown
+    # !
+    # interface GigaEthernet2.0
+    #   no ip address
+    #   shutdown
+
+    - name: Override the configuration of every interface
       rucdev.ix.ix_l3_interfaces:
         config:
           - name: GigaEthernet0.0
             ipv4:
               - address: 192.168.1.1/24
-        state: replaced
+          - name: GigaEthernet2.0
+            ipv4:
+              - address: 198.51.100.1/24
+        state: overridden
+
+    # Commands sent:
+    # - interface GigaEthernet1.0
+    # - no ip address 192.0.2.1/24
+    # - no ipv6 address 2001:db8::1/64
+    # - interface GigaEthernet2.0
+    # - ip address 198.51.100.1/24
+
+    # Using deleted
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   ip mtu 1400
+    #   ipv6 address autoconfig
+    #   shutdown
+
+    - name: Delete the configuration of GigaEthernet2.0
+      rucdev.ix.ix_l3_interfaces:
+        config:
+          - name: GigaEthernet2.0
+        state: deleted
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - no ip address 192.0.2.1/24
+    # - no ipv6 address autoconfig
+    # - no ip mtu 1400
+
+    # Using gathered
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet0.0
+    #   ip address 192.168.1.1/24
+    #   no shutdown
+    # !
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   ip address 198.51.100.1/24 secondary
+    #   ip mtu 1400
+    #   ipv6 address 2001:db8::1/64
+    #   shutdown
+
+    - name: Gather the configuration of the interfaces
+      rucdev.ix.ix_l3_interfaces:
+        state: gathered
+
+    # Task Output:
+    # gathered:
+    #   - name: GigaEthernet0.0
+    #     ipv4:
+    #       - address: 192.168.1.1/24
+    #   - name: GigaEthernet2.0
+    #     ipv4:
+    #       - address: 192.0.2.1/24
+    #       - address: 198.51.100.1/24
+    #         secondary: true
+    #       - mtu: 1400
+    #     ipv6:
+    #       - address: 2001:db8::1/64
+
+    # Using rendered
+
+    - name: Render the commands for provided configuration
+      rucdev.ix.ix_l3_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            ipv4:
+              - address: 192.0.2.1/24
+                mtu: 1400
+            ipv6:
+              - address: 2001:db8::1/64
+        state: rendered
+
+    # Task Output:
+    # rendered:
+    #   - interface GigaEthernet2.0
+    #   - ip address 192.0.2.1/24
+    #   - ipv6 address 2001:db8::1/64
+    #   - ip mtu 1400
+
+    # Using parsed
+
+    - name: Parse the provided configuration
+      rucdev.ix.ix_l3_interfaces:
+        running_config: |
+          interface GigaEthernet2.0
+            description Configured by Ansible
+            ip address 192.0.2.1/24
+            ip address 198.51.100.1/24 secondary
+            ip mtu 1400
+            ipv6 address 2001:db8::1/64
+            shutdown
+          !
+        state: parsed
+
+    # Task Output:
+    # parsed:
+    #   - name: GigaEthernet2.0
+    #     ipv4:
+    #       - address: 192.0.2.1/24
+    #       - address: 198.51.100.1/24
+    #         secondary: true
+    #       - mtu: 1400
+    #     ipv6:
+    #       - address: 2001:db8::1/64
 
 
 
 Return Values
 -------------
-Common return values are documented `here <https://docs.ansible.com/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
+Common return values are documented `here <https://docs.ansible.com/projects/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
 
 .. raw:: html
 

@@ -201,6 +201,11 @@ options:
 EXAMPLES = """
 # Using merged
 
+# Before state:
+# -------------
+# device GigaEthernet2
+# !
+
 - name: Set speed and duplex of GigaEthernet2
   rucdev.ix.ix_device:
     config:
@@ -214,19 +219,38 @@ EXAMPLES = """
 # - duplex full
 # - speed 100
 
-- name: Disable keepalive of GigaEthernet1
+# After state (GigaEthernet2 of IX2215 has 8 switch ports):
+# ------------
+# device GigaEthernet2
+#   port 1 speed 100
+#   port 1 duplex full
+#   ...
+#   port 8 speed 100
+#   port 8 duplex full
+
+- name: Disable keepalive of GigaEthernet2
   rucdev.ix.ix_device:
     config:
-      - name: GigaEthernet1
+      - name: GigaEthernet2
         keepalive:
           enabled: false
     state: merged
 
 # Commands sent:
-# - device GigaEthernet1
+# - device GigaEthernet2
 # - no keepalive
 
 # Using replaced
+
+# Before state:
+# -------------
+# device GigaEthernet2
+#   port 1 speed 100
+#   port 1 duplex full
+#   ...
+#   port 8 speed 100
+#   port 8 duplex full
+#   no keepalive
 
 - name: Keep only mdi-mdix on GigaEthernet2
   rucdev.ix.ix_device:
@@ -235,13 +259,49 @@ EXAMPLES = """
         mdix: mdi
     state: replaced
 
-# Commands sent (when speed 100 and duplex full were configured):
+# Commands sent:
 # - device GigaEthernet2
 # - no duplex full
 # - mdi-mdix mdi
 # - no speed 100
+# - keepalive 4 3
+
+# Using overridden
+
+# Before state:
+# -------------
+# device GigaEthernet0
+# !
+# device GigaEthernet1
+#   speed 100
+#   duplex full
+# !
+# device GigaEthernet2
+#   no keepalive
+
+- name: Override the configuration of every device
+  rucdev.ix.ix_device:
+    config:
+      - name: GigaEthernet2
+        mdix: mdi
+    state: overridden
+
+# Commands sent:
+# - device GigaEthernet1
+# - no duplex full
+# - no speed 100
+# - device GigaEthernet2
+# - mdi-mdix mdi
+# - keepalive 4 3
 
 # Using deleted
+
+# Before state:
+# -------------
+# device GigaEthernet2
+#   port 1 mdi-mdix mdi
+#   ...
+#   port 8 mdi-mdix mdi
 
 - name: Remove explicit settings from GigaEthernet2
   rucdev.ix.ix_device:
@@ -249,11 +309,75 @@ EXAMPLES = """
       - name: GigaEthernet2
     state: deleted
 
+# Commands sent:
+# - device GigaEthernet2
+# - no mdi-mdix mdi
+
 # Using gathered
+
+# Before state:
+# -------------
+# device GigaEthernet0
+# !
+# device GigaEthernet2
+#   port 1 speed 100
+#   port 1 duplex full
+#   ...
+#   port 8 speed 100
+#   port 8 duplex full
+#   no keepalive
 
 - name: Gather device configuration
   rucdev.ix.ix_device:
     state: gathered
+
+# Task Output:
+# gathered:
+#   - name: GigaEthernet0
+#   - name: GigaEthernet2
+#     duplex: full
+#     keepalive:
+#       enabled: false
+#     speed: "100"
+
+# Using rendered
+
+- name: Render the commands for provided configuration
+  rucdev.ix.ix_device:
+    config:
+      - name: GigaEthernet2
+        speed: "100"
+        duplex: full
+        keepalive:
+          enabled: false
+    state: rendered
+
+# Task Output:
+# rendered:
+#   - device GigaEthernet2
+#   - duplex full
+#   - speed 100
+#   - no keepalive
+
+# Using parsed
+
+- name: Parse the provided configuration
+  rucdev.ix.ix_device:
+    running_config: |
+      device GigaEthernet1
+        speed 100
+        duplex full
+        no keepalive
+      !
+    state: parsed
+
+# Task Output:
+# parsed:
+#   - name: GigaEthernet1
+#     duplex: full
+#     keepalive:
+#       enabled: false
+#     speed: "100"
 """
 RETURN = """
 before:

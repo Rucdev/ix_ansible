@@ -447,8 +447,8 @@ Examples
 
     # Before state:
     # -------------
-    # ip route 198.51.100.0/24 192.0.2.1 distance 10 tag 50
     # ip route 198.51.100.0/24 Null0.0 distance 250
+    # ip route 198.51.100.0/24 192.0.2.1 distance 10 tag 50
 
     - name: Replace the routes to 198.51.100.0/24
       rucdev.ix.ix_static_routes:
@@ -463,10 +463,46 @@ Examples
 
     # Commands sent:
     # - ip route 198.51.100.0/24 192.0.2.2
-    # - no ip route 198.51.100.0/24 192.0.2.1
     # - no ip route 198.51.100.0/24 Null0.0
+    # - no ip route 198.51.100.0/24 192.0.2.1
+
+    # Using overridden
+
+    # overridden removes every route that is not in config, including the default
+    # route. List the default route to keep it.
+
+    # Before state:
+    # -------------
+    # ip route default 192.0.2.254
+    # ip route 198.51.100.0/24 192.0.2.1 distance 10 tag 50
+    # ip route 203.0.113.0/24 Null0.0
+
+    - name: Override every static route
+      rucdev.ix.ix_static_routes:
+        config:
+          - address_families:
+              - afi: ipv4
+                routes:
+                  - dest: default
+                    next_hops:
+                      - forward_router_address: 192.0.2.254
+                  - dest: 198.51.100.0/24
+                    next_hops:
+                      - forward_router_address: 192.0.2.2
+        state: overridden
+
+    # Commands sent:
+    # - ip route 198.51.100.0/24 192.0.2.2
+    # - no ip route 198.51.100.0/24 192.0.2.1
+    # - no ip route 203.0.113.0/24 Null0.0
 
     # Using deleted
+
+    # Before state:
+    # -------------
+    # ip route default 192.0.2.254
+    # ip route 198.51.100.0/24 Null0.0 distance 250
+    # ip route 198.51.100.0/24 192.0.2.1 distance 10 tag 50
 
     - name: Delete every route to 198.51.100.0/24
       rucdev.ix.ix_static_routes:
@@ -477,11 +513,63 @@ Examples
                   - dest: 198.51.100.0/24
         state: deleted
 
+    # Commands sent:
+    # - no ip route 198.51.100.0/24 Null0.0
+    # - no ip route 198.51.100.0/24 192.0.2.1
+
     # Using gathered
+
+    # Before state:
+    # -------------
+    # ip route default 192.0.2.254
+    # ip route 198.51.100.0/24 Null0.0 distance 250
+    # ip route 198.51.100.0/24 192.0.2.1 distance 10 tag 50
 
     - name: Gather static routes
       rucdev.ix.ix_static_routes:
         state: gathered
+
+    # Task Output:
+    # gathered:
+    #   - address_families:
+    #       - afi: ipv4
+    #         routes:
+    #           - dest: default
+    #             next_hops:
+    #               - forward_router_address: 192.0.2.254
+    #           - dest: 198.51.100.0/24
+    #             next_hops:
+    #               - interface: Null0.0
+    #                 distance: 250
+    #               - forward_router_address: 192.0.2.1
+    #                 distance: 10
+    #                 tag: 50
+
+    # Using rendered
+
+    - name: Render the commands for provided configuration
+      rucdev.ix.ix_static_routes:
+        config:
+          - address_families:
+              - afi: ipv4
+                routes:
+                  - dest: 198.51.100.0/24
+                    next_hops:
+                      - forward_router_address: 192.0.2.1
+                        distance: 10
+          - vrf: blue
+            address_families:
+              - afi: ipv4
+                routes:
+                  - dest: 203.0.113.0/24
+                    next_hops:
+                      - interface: Null0.0
+        state: rendered
+
+    # Task Output:
+    # rendered:
+    #   - ip route 198.51.100.0/24 192.0.2.1 distance 10
+    #   - ip route vrf blue 203.0.113.0/24 Null0.0
 
     # Using parsed
 
@@ -493,11 +581,34 @@ Examples
           ipv6 route 2001:db8::/32 GigaEthernet0.0 ra
         state: parsed
 
+    # Task Output:
+    # parsed:
+    #   - address_families:
+    #       - afi: ipv4
+    #         routes:
+    #           - dest: default
+    #             next_hops:
+    #               - forward_router_address: 192.0.2.254
+    #       - afi: ipv6
+    #         routes:
+    #           - dest: 2001:db8::/32
+    #             next_hops:
+    #               - interface: GigaEthernet0.0
+    #                 ra: true
+    #   - vrf: blue
+    #     address_families:
+    #       - afi: ipv4
+    #         routes:
+    #           - dest: 198.51.100.0/24
+    #             next_hops:
+    #               - interface: Null0.0
+    #                 distance: 250
+
 
 
 Return Values
 -------------
-Common return values are documented `here <https://docs.ansible.com/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
+Common return values are documented `here <https://docs.ansible.com/projects/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
 
 .. raw:: html
 

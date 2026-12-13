@@ -104,6 +104,6 @@ Name | Description
 [rucdev.ix.ix_ospf_interfaces](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_ospf_interfaces_module.rst)|Resource module to configure OSPF interfaces.
 [rucdev.ix.ix_ospfv2](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_ospfv2_module.rst)|Resource module to configure OSPF.
 [rucdev.ix.ix_ospfv3](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_ospfv3_module.rst)|Resource module to configure OSPF.
-[rucdev.ix.ix_static_routes](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_static_routes_module.rst)|Configure static routes on NEC IX switches.
+[rucdev.ix.ix_static_routes](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_static_routes_module.rst)|Resource module to configure static routes.
 
 <!--end collection content-->

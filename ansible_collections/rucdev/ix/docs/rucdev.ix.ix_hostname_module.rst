@@ -131,7 +131,6 @@ Examples
 
     # Before state:
     # -------------
-    # Router(config)# show running-config
     # (no hostname line)
 
     - name: Set hostname
@@ -147,7 +146,6 @@ Examples
 
     # Before state:
     # -------------
-    # Router1(config)# show running-config
     # hostname Router1
 
     - name: Remove hostname
@@ -158,6 +156,10 @@ Examples
     # - no hostname
 
     # Using gathered
+
+    # Before state:
+    # -------------
+    # hostname Router1
 
     - name: Gather hostname
       rucdev.ix.ix_hostname:
@@ -195,7 +197,7 @@ Examples
 
 Return Values
 -------------
-Common return values are documented `here <https://docs.ansible.com/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
+Common return values are documented `here <https://docs.ansible.com/projects/ansible/latest/reference_appendices/common_return_values.html#common-return-values>`_, the following are the fields unique to this module:
 
 .. raw:: html
 

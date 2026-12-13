@@ -8,7 +8,7 @@ rucdev.ix.ix_facts
 **Get facts about ix devices.**
 
 
-Version added: 1.1.0
+Version added: 0.2.0
 
 .. contents::
    :local:
