@@ -515,19 +515,6 @@ class TestIxL3InterfacesModule(TestIxModule):
         " set secondary: true to keep it a secondary"
     )
 
-    def _execute_with_warnings(self, **kwargs: object) -> list:
-        """Run execute_module and return the warnings of the module.
-
-        ansible.netcommon 8 emits the warnings of a resource module through
-        module.warn() and drops them from the result; older versions return
-        them in the result.
-        """
-        with patch("ansible.module_utils.basic.AnsibleModule.warn") as warn:
-            result = self.execute_module(**kwargs)
-        warnings = list(result.get("warnings", []))
-        warnings += [call.args[0] for call in warn.call_args_list]
-        return warnings
-
     def test_ix_l3_interfaces_merged_secondary_omitted(self) -> None:
         """Merged makes an address without secondary the primary (#135).
 
@@ -551,11 +538,11 @@ class TestIxL3InterfacesModule(TestIxModule):
                     },
                 )
                 # IX makes the secondary the primary and drops the old primary
-                warnings = self._execute_with_warnings(
+                result = self.execute_module_with_warnings(
                     changed=True,
                     commands=["interface GigaEthernet2.0", "ip address 10.99.0.5/30"],
                 )
-                assert warnings == expected
+                assert result["warnings"] == expected
 
     def test_ix_l3_interfaces_replaced_secondary_omitted_no_warning(self) -> None:
         """Replaced makes a left-out secondary the primary without a warning, as before #135."""
@@ -571,11 +558,11 @@ class TestIxL3InterfacesModule(TestIxModule):
                 "state": "replaced",
             },
         )
-        warnings = self._execute_with_warnings(
+        result = self.execute_module_with_warnings(
             changed=True,
             commands=["interface GigaEthernet2.0", "ip address 10.99.0.5/30"],
         )
-        assert warnings == []
+        assert result["warnings"] == []
 
     def test_ix_l3_interfaces_secondary_omitted_primary_idempotent(self) -> None:
         """Without secondary, merged, replaced and overridden change nothing for the primary (#135)."""
@@ -597,7 +584,8 @@ class TestIxL3InterfacesModule(TestIxModule):
                         "state": state,
                     },
                 )
-                assert self._execute_with_warnings(changed=False, commands=[]) == []
+                result = self.execute_module_with_warnings(changed=False, commands=[])
+                assert result["warnings"] == []
 
     def test_ix_l3_interfaces_merged_secondary_true_kept(self) -> None:
         """Merged with secondary true for a secondary changes nothing (#135)."""
@@ -613,7 +601,8 @@ class TestIxL3InterfacesModule(TestIxModule):
                 "state": "merged",
             },
         )
-        assert self._execute_with_warnings(changed=False, commands=[]) == []
+        result = self.execute_module_with_warnings(changed=False, commands=[])
+        assert result["warnings"] == []
 
     def test_ix_l3_interfaces_multiple_primaries(self) -> None:
         """More than one IPv4 address without secondary true fails in every state (#135)."""
