@@ -15,5 +15,24 @@ dependencies:
 repository: https://github.com/Rucdev/ix_ansible.git
 homepage: https://github.com/Rucdev/ix_ansible
 issues: https://github.com/Rucdev/ix_ansible/issues
-build_ignore: [.venv, example]
+# The repository root is the collection root, so the build would also pick up
+# the files that are only for development. Each entry matches a path relative to
+# the root.
+build_ignore:
+  # Development files in the repository.
+  - .git-blame-ignore-revs
+  - .github
+  - .gitignore
+  - .python-version
+  - .yamllint
+  - pyproject.toml
+  - run.yml
+  # Local environments, caches and scratch directories.
+  - .*_cache
+  - .tox
+  - .venv
+  - .vscode
+  - debugs
+  - example
+  - uv.lock
 ...
