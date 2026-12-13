@@ -24,6 +24,7 @@ import contextlib
 import json
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -82,6 +83,22 @@ class TestIxModule(ModuleTestCase):
             else:
                 assert commands == result["commands"], result["commands"]
 
+        return result
+
+    def execute_module_with_warnings(self, **kwargs: object) -> dict:
+        """Run execute_module and return the result with the warnings of the module.
+
+        A module emits its warnings with module.warn(), and exit_json adds
+        them to the result as "warnings"; this adds them in the same way.
+        Passing warnings to exit_json is deprecated and is to be removed in
+        ansible-core 2.23, so the module must not do that itself.
+        """
+        with patch("ansible.module_utils.basic.AnsibleModule.warn") as warn:
+            result = self.execute_module(**kwargs)
+        assert "warnings" not in result, result
+        result["warnings"] = [call.args[0] for call in warn.call_args_list]
+        # ansible-core accepts only a str as a warning.
+        assert all(isinstance(w, str) for w in result["warnings"]), result
         return result
 
     def failed(self) -> dict:

@@ -139,6 +139,18 @@ class TestIxFactsModule(TestIxModule):
                 assert result["msg"].startswith("Subset must be one of ["), result
                 assert result["msg"].endswith(", got bogus"), result
 
+    def test_ix_facts_warnings(self) -> None:
+        """The warnings of the facts classes are emitted with module.warn()."""
+        set_module_args({"gather_network_resources": ["hostname"]})
+        with patch.object(
+            ix_facts.Facts,
+            "get_facts",
+            return_value=({"ansible_network_resources": {}}, ["facts warning"]),
+        ):
+            result = self.execute_module_with_warnings(changed=False)
+        assert result["ansible_facts"] == {"ansible_network_resources": {}}
+        assert result["warnings"] == ["facts warning"]
+
     def test_ix_facts_documented_resources(self) -> None:
         """DOCUMENTATION names every resource that can be gathered."""
         match = re.search(

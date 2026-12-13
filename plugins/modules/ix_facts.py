@@ -85,14 +85,11 @@ def main() -> None:
         argument_spec=FactsArgs.argument_spec,
         supports_check_mode=True,
     )
-    warnings = []
+    ansible_facts, warnings = Facts(module).get_facts()
+    for warning in warnings:
+        module.warn(warning)
 
-    result = Facts(module).get_facts()
-
-    ansible_facts, additional_warnings = result
-    warnings.extend(additional_warnings)
-
-    module.exit_json(ansible_facts=ansible_facts, warnings=warnings)
+    module.exit_json(ansible_facts=ansible_facts)
 
 
 if __name__ == "__main__":

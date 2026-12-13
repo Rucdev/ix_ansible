@@ -494,8 +494,6 @@ def main() -> None:
     )
 
     result = {"changed": False}
-    warnings = []
-    result["warnings"] = warnings
     diff_ignore_lines = module.params["diff_ignore_lines"]
     flags = []
     connection = get_connection(module)
