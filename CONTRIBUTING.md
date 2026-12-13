@@ -1,0 +1,118 @@
+# Contributing to rucdev.ix
+
+Please report bugs and feature requests on
+[GitHub Issues](https://github.com/Rucdev/ix_ansible/issues).
+This file describes how to set up a development environment and run the
+tests.
+
+## Where to clone
+
+The repository root is the root of the `rucdev.ix` collection. The code
+imports the collection as `ansible_collections.rucdev.ix`, and `ansible-test`
+runs only in a directory at `ansible_collections/rucdev/ix`. Clone the
+repository to such a path. In the examples below, `~/src` is the directory
+that contains `ansible_collections`:
+
+```bash
+git clone https://github.com/Rucdev/ix_ansible.git ~/src/ansible_collections/rucdev/ix
+```
+
+If you already have a clone somewhere else, a symlink to it works for pytest
+and `ansible-playbook`, but not for `ansible-test`, which resolves the link
+and then finds no `ansible_collections` directory above the clone:
+
+```bash
+mkdir -p ~/src/ansible_collections/rucdev
+ln -s /path/to/ix_ansible ~/src/ansible_collections/rucdev/ix
+```
+
+Before the collection moved to the repository root, it was in
+`ansible_collections/rucdev/ix/` of the repository. An older clone can still
+have that directory, with test output or installed collections in it. Delete
+it: git shows it as untracked, and the linters and the build would pick it up.
+
+## Dependencies
+
+Install `ansible.netcommon` next to the collection:
+
+```bash
+cd ~/src
+ansible-galaxy collection install -p . ansible.netcommon
+```
+
+## Unit tests
+
+Run pytest from `~/src`. `python -m` puts the current directory on
+`sys.path`, so Python can import `ansible_collections`:
+
+```bash
+cd ~/src
+python -m pytest ansible_collections/rucdev/ix/tests/unit
+```
+
+`ansible-test units` runs the same tests:
+
+```bash
+cd ~/src/ansible_collections/rucdev/ix
+ansible-test units --venv --python 3.13
+```
+
+CI runs pytest with ansible-core 2.20, 2.21 and 2.22 on Python 3.13, and in
+the `pyproject.toml` environment (see below).
+
+## Sanity tests
+
+```bash
+cd ~/src/ansible_collections/rucdev/ix
+ansible-test sanity --docker default
+```
+
+`--docker` also works with Podman. CI runs this with ansible-core 2.20, 2.21
+and 2.22.
+
+## Linters
+
+The lint job in `.github/workflows/ci.yml` runs black, ruff, yamllint,
+actionlint, zizmor and ansible-lint, each at a pinned version, and checks that
+the code has no inline suppression comments. To run them locally, run the
+commands of its steps from the repository root.
+
+## The pyproject.toml environment
+
+`pyproject.toml` holds the settings of black and ruff, and the dependencies of
+a uv environment for development (ansible 6.4.0, Python 3.10). To run the unit
+tests in it:
+
+```bash
+cd ~/src
+uv sync --project ansible_collections/rucdev/ix
+uv run --project ansible_collections/rucdev/ix python -m pytest ansible_collections/rucdev/ix/tests/unit
+```
+
+## Documentation
+
+The files in `docs/` and the module list in `README.md` are generated from the
+module documentation by
+[collection_prep](https://github.com/ansible-network/collection_prep). After
+you change the documentation of a module, regenerate them from the repository
+root:
+
+```bash
+uvx --from git+https://github.com/ansible-network/collection_prep collection_prep_add_docs -p .
+```
+
+## Building
+
+```bash
+ansible-galaxy collection build
+```
+
+`build_ignore` in `galaxy.yml` keeps the files that are only for development
+out of the tarball. If you add such a file to the repository root, add it
+there too.
+
+## Scaffolding a resource module
+
+`run.yml` runs the role `ansible_network.cli_rm_builder.run`, which generates
+the files of a resource module from a model. Set `resource` and `docstring`
+in it, then run it from the repository root.

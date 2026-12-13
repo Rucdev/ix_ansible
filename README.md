@@ -76,6 +76,11 @@ The `notes` section of each module lists the exact model and firmware it was tes
 Please report bugs and feature requests on
 [GitHub Issues](https://github.com/Rucdev/ix_ansible/issues).
 
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/Rucdev/ix_ansible/blob/main/CONTRIBUTING.md)
+for how to set up a development environment and run the linters and tests.
+
 <!--start requires_ansible-->
 ## Ansible version compatibility
 
