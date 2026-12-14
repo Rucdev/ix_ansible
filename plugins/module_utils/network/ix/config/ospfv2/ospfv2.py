@@ -38,6 +38,11 @@ if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
 
+def _is_backbone(area_id: str) -> bool:
+    """Return whether area_id is the backbone area, as "0" or as "0.0.0.0"."""
+    return all(part.isdigit() and int(part) == 0 for part in area_id.split("."))
+
+
 class Ospfv2(ResourceModule):
     """The ix_ospfv2 config class."""
 
@@ -263,9 +268,20 @@ class Ospfv2(ResourceModule):
         # "no area N" while a network uses it ("Area contains some interfaces
         # or virtual-links."), so such an area is kept without its options.
         in_use = {entry.get("area") for entry in want.get("network", {}).values()}
+        # IX also adds the backbone area for a virtual-link, and rejects "no
+        # area 0" while one exists ("Backbone area cannot be deleted, remove
+        # virtual-link first."). It shows the area as "area 0", or as "area
+        # 0.0.0.0" when it was given so.
+        if any(entry.get("virtual_links") for entry in wareas.values()):
+            in_use.update(name for name in hareas if _is_backbone(name))
         for name, entry in wareas.items():
             self._area_compare(want=entry, have=hareas.pop(name, {}))
-        for name, entry in hareas.items():
+        # The areas with virtual-links go first, so that their virtual-links
+        # are removed before "no area 0" of the backbone area.
+        for name, entry in sorted(
+            hareas.items(),
+            key=lambda item: not item[1].get("virtual_links"),
+        ):
             if name in in_use:
                 self._area_compare(want={"area_id": name}, have=entry)
             else:

@@ -1232,6 +1232,163 @@ class TestIxOspfv2Module(TestIxModule):
             ],
         )
 
+    # as IX2215 10.11.18 shows a virtual-link through area 3: IX adds the
+    # backbone area by itself
+    VIRTUAL_LINK_CONFIG = dedent("""\
+        ip router ospf 99
+          router-id 10.94.0.2
+          area 3
+          area 0
+          area 3 virtual-link 10.94.0.5
+          network 10.94.3.0/24 area 3
+        !
+        """)
+
+    def _virtual_link_process(self, **virtual_link: object) -> dict:
+        return self._process(
+            router_id="10.94.0.2",
+            network=[{"address": "10.94.3.0/24", "area": "3"}],
+            areas=[
+                {
+                    "area_id": "3",
+                    "virtual_links": [{"address": "10.94.0.5", **virtual_link}],
+                },
+            ],
+        )
+
+    def test_ix_ospfv2_virtual_link_gathered(self) -> None:
+        """Gathered returns a virtual-link without authentication as none (#170)."""
+        self.execute_show_command.return_value = self.VIRTUAL_LINK_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["areas"] == [
+            {
+                "area_id": "3",
+                "virtual_links": [
+                    {
+                        "address": "10.94.0.5",
+                        "dead_interval": 40,
+                        "hello_interval": 10,
+                        "retransmit_interval": 5,
+                        "transmit_delay": 1,
+                    },
+                ],
+            },
+            {"area_id": "0"},
+        ]
+
+    def test_ix_ospfv2_virtual_link_idempotent(self) -> None:
+        """Giving the virtual-link of the device changes nothing (#170).
+
+        main removed and added the virtual-link again, and sent "no area 0"
+        for the backbone area that IX adds for it.
+        """
+        self.execute_show_command.return_value = self.VIRTUAL_LINK_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._virtual_link_process(), "state": state},
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_virtual_link_gathered_round_trip(self) -> None:
+        """Feeding gathered back to replaced and overridden sends nothing (#170)."""
+        self.execute_show_command.return_value = self.VIRTUAL_LINK_CONFIG
+        set_module_args({"state": "gathered"})
+        gathered = self.execute_module(changed=False)["gathered"]
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": gathered, "state": state})
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_virtual_link_backbone_given_dotted(self) -> None:
+        """The backbone shown as "area 0.0.0.0" is kept for a virtual-link too (#170)."""
+        self.execute_show_command.return_value = self.VIRTUAL_LINK_CONFIG.replace(
+            "area 0\n",
+            "area 0.0.0.0\n",
+        )
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._virtual_link_process(), "state": state},
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_auth_type_null_is_not_a_choice(self) -> None:
+        """auth_type null is no longer a choice (#170)."""
+        set_module_args(
+            {
+                "config": self._virtual_link_process(
+                    authentication={"auth_type": "null"},
+                ),
+                "state": "merged",
+            },
+        )
+        result = self.execute_module(failed=True)
+        assert "auth_type" in result["msg"]
+        assert "null" in result["msg"]
+
+    def test_ix_ospfv2_replaced_removes_virtual_link_first(self) -> None:
+        """Replaced removes the virtual-links before "no area 0" (#170).
+
+        IX rejects "no area 0" while a virtual-link exists. The order must
+        not depend on the order in which the device shows the areas.
+        """
+        configs = {
+            "backbone after": self.VIRTUAL_LINK_CONFIG,
+            "backbone first": dedent("""\
+                ip router ospf 99
+                  router-id 10.94.0.2
+                  area 0
+                  area 3
+                  area 3 virtual-link 10.94.0.5
+                  network 10.94.3.0/24 area 3
+                !
+                """),
+        }
+        wants = {
+            # the virtual-link is removed, the transit area stays for the network
+            "network only": (
+                self._process(
+                    router_id="10.94.0.2",
+                    network=[{"address": "10.94.3.0/24", "area": "3"}],
+                ),
+                [
+                    "ip router ospf 99",
+                    (
+                        "no area 3 virtual-link 10.94.0.5 dead-interval 40"
+                        " hello-interval 10 retransmit-interval 5 transmit-delay 1"
+                    ),
+                    "no area 0",
+                ],
+            ),
+            # the transit area goes too
+            "router-id only": (
+                self._process(router_id="10.94.0.2"),
+                [
+                    "ip router ospf 99",
+                    "no network 10.94.3.0/24 area 3",
+                    (
+                        "no area 3 virtual-link 10.94.0.5 dead-interval 40"
+                        " hello-interval 10 retransmit-interval 5 transmit-delay 1"
+                    ),
+                    "no area 3",
+                    "no area 0",
+                ],
+            ),
+        }
+        for config_name, config in configs.items():
+            self.execute_show_command.return_value = config
+            for want_name, (want, commands) in wants.items():
+                for state in ("replaced", "overridden"):
+                    with self.subTest(config=config_name, want=want_name, state=state):
+                        set_module_args({"config": want, "state": state})
+                        self.execute_module(
+                            changed=True,
+                            sort=False,
+                            commands=commands,
+                        )
+
     def test_ix_ospfv2_stub_gathered(self) -> None:
         """Gathered reads a stub area without no_summary false (#141)."""
         self.execute_show_command.return_value = dedent("""\

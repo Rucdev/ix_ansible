@@ -83,11 +83,9 @@ class Ospfv2Args:
                                             "options": {
                                                 "auth_type": {
                                                     "type": "str",
-                                                    "default": "null",
                                                     "choices": [
                                                         "text",
                                                         "message-digest",
-                                                        "null",
                                                     ],
                                                 },
                                                 "text_password": {

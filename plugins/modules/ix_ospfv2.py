@@ -162,13 +162,17 @@ options:
                     type: dict
                     suboptions:
                       auth_type:
-                        description: Virtual link authentication type
+                        description:
+                          - Virtual link authentication type
+                          - C(null) is not a choice. IX accepts C(authentication null) for a
+                            virtual link, but does not show it in the running-config (the
+                            same as no authentication), so it could never be idempotent. To
+                            turn authentication off, leave I(authentication) out with
+                            I(state=replaced) or I(state=overridden).
                         type: str
-                        default: "null"
                         choices:
                           - "text"
                           - "message-digest"
-                          - "null"
                       text_password:
                         description: Authentication text password
                         type: str

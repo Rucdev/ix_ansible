@@ -480,11 +480,11 @@ Parameters
                         <ul style="margin: 0; padding: 0"><b>Choices:</b>
                                     <li>text</li>
                                     <li>message-digest</li>
-                                    <li><div style="color: blue"><b>null</b>&nbsp;&larr;</div></li>
                         </ul>
                 </td>
                 <td>
                         <div>Virtual link authentication type</div>
+                        <div><code>null</code> is not a choice. IX accepts <code>authentication null</code> for a virtual link, but does not show it in the running-config (the same as no authentication), so it could never be idempotent. To turn authentication off, leave <em>authentication</em> out with <em>state=replaced</em> or <em>state=overridden</em>.</div>
                 </td>
             </tr>
             <tr>
