@@ -154,13 +154,18 @@ jobs:
         run: ansible-test sanity --docker default --color yes
 
   units:
-    name: Units (ansible-core ${{ matrix.ansible-core }})
+    name: Units (ansible-core ${{ matrix.ansible-core }}${{ matrix.netcommon && format(', ansible.netcommon {0}', matrix.netcommon) || '' }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        # Same versions as the sanity job.
+        # Same versions as the sanity job, with the latest ansible.netcommon.
         ansible-core: ["2.20", "2.21", "2.22"]
+        netcommon: [""]
+        # The oldest versions that galaxy.yml and meta/runtime.yml allow.
+        include:
+          - ansible-core: "2.20"
+            netcommon: "8.6.0"
     steps:
       # The tests import this collection as ansible_collections.rucdev.ix, so it is
       # checked out at that path, as in the sanity job.
@@ -181,7 +186,9 @@ jobs:
 
       # Installs into ./ansible_collections/ansible/, next to this collection.
       - name: Install collection dependencies
-        run: ansible-galaxy collection install -p . ansible.netcommon
+        env:
+          NETCOMMON_VERSION: ${{ matrix.netcommon }}
+        run: ansible-galaxy collection install -p . "ansible.netcommon${NETCOMMON_VERSION:+:==${NETCOMMON_VERSION}}"
 
       # "python -m" puts the working directory on sys.path, so ansible_collections
       # (this collection and the dependencies installed above) is importable.

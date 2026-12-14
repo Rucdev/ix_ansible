@@ -59,7 +59,10 @@ ansible-test units --venv --python 3.13
 
 CI runs pytest with each supported ansible-core version (see
 [Supported ansible-core versions](#supported-ansible-core-versions)) on
-Python 3.13, and in the `pyproject.toml` environment (see below).
+Python 3.13, and in the `pyproject.toml` environment (see below). With each
+ansible-core version, it uses the latest ansible.netcommon. One more job uses
+the oldest versions that the collection allows: the oldest supported
+ansible-core with the ansible.netcommon version in `galaxy.yml`.
 
 ## Sanity tests
 
@@ -84,8 +87,12 @@ in `meta/runtime.yml` is the oldest of them.
   `tests/sanity/ignore-<version>.txt` for it.
 - When a version reaches its end of life, remove it from the matrix, delete
   its ignore file, and raise `requires_ansible` to the oldest version left.
-  Then regenerate the README (see [Documentation](#documentation)): its
-  "Ansible version compatibility" section shows `requires_ansible`.
+  Move the `include` entry of the units job, which tests the oldest
+  versions, to that version as well. Then regenerate the README (see
+  [Documentation](#documentation)): its "Ansible version compatibility"
+  section shows `requires_ansible`.
+- When `galaxy.yml` raises the ansible.netcommon version it requires, change
+  that `include` entry of the units job to the new version too.
 - ansible-lint checks that `requires_ansible` names a supported version,
   from a list that can lag behind ansible-core. If it rejects one, add the
   version to `supported_ansible_also` in `.ansible-lint`.
