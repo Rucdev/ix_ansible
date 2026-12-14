@@ -31,6 +31,17 @@ REJECTED = {
     "invalid_nexthop_address": (
         b"ip route 10.98.1.0/24 224.0.0.1\r\n% Invalid nexthop address\r\nIX3(config)# "
     ),
+    # prefix length 0 in an IPv6 address, which IX rejects in the "no" form too
+    "ipv6_prefix_length_zero": (
+        b"ipv6 address 2001:db8:97:a::1/0\r\n"
+        b"% Invalid prefix length; must be in range from 1 to 128.\r\n"
+        b"IX3(config-GigaEthernet2.0)# "
+    ),
+    "no_ipv6_prefix_length_zero": (
+        b"no ipv6 address 2001:db8:97:a::1/0\r\n"
+        b"% Invalid prefix length; must be in range from 1 to 128.\r\n"
+        b"IX3(config-GigaEthernet2.0)# "
+    ),
     # an IPv6 address that the interface already has with another prefix
     # length, and one whose prefix another interface has
     "ipv6_address_assigned": (
