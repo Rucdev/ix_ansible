@@ -23,6 +23,10 @@ notes:
     module does not check such names. They never match the running-config, so
     I(state=merged) sends the configuration on every run, and I(state=replaced)
     and I(state=overridden) can remove it.
+  - IX shows some values in its own form, and the module compares values as
+    written. Write route-map names, IPv6 prefixes and area IDs as the
+    running-config shows them. The descriptions of those options tell what
+    happens otherwise.
 options:
   config:
     description: A dictionary of OSPFv3 options.
@@ -52,6 +56,12 @@ options:
               area_id:
                 description:
                   - The Area ID (0-4294967295 or A.B.C.D)
+                  - IX takes the two forms of an area ID, such as C(1) and C(0.0.0.1),
+                    as one area. Write an area ID in the form that the running-config
+                    shows, and use the same form in I(areas) and I(network). With
+                    another form, I(state=replaced) and I(state=overridden) set the area
+                    and then remove it with C(no area) in the old form, so the area is
+                    gone until the next run.
                 type: str
               default_cost:
                 description:
@@ -63,7 +73,14 @@ options:
                 elements: dict
                 suboptions:
                   address:
-                    description: IP address range (A.B.C.D/<0-32>)
+                    description:
+                      - IPv6 address range (X:X::X:X/<0-128>)
+                      - Write the prefix in the form that IX shows, such as
+                        C(2001:db8:98::/48) rather than C(2001:DB8:98::/48) or
+                        C(2001:db8:98:0::/48). IX writes it in lower case and shortens
+                        the zeros, so with another form I(state=merged) sends the range
+                        on every run, and I(state=replaced) and I(state=overridden)
+                        remove the range on every other run.
                     type: str
                   advertise:
                     description: Advertise this range (default)
@@ -109,7 +126,13 @@ options:
                 description: Interface name
                 type: str
               area:
-                description: Set the OSPF area ID
+                description:
+                  - Set the OSPF area ID
+                  - IX takes C(1) and C(0.0.0.1) as one area (see I(areas[].area_id)).
+                    Write the area ID in the form that the C(area) line of the
+                    running-config shows. With another form, I(state=replaced) and
+                    I(state=overridden) can fail with
+                    C(% Area contains some interfaces or virtual-links.)
                 type: str
           originate_default:
             description: Setting of configure the default route
@@ -124,7 +147,12 @@ options:
                 type: int
                 default: 2
               route_map:
-                description: Route-map reference name
+                description:
+                  - Route-map reference name
+                  - IX shows a route-map name in lower case. Write it in lower case,
+                    such as C(rm1) rather than C(RM1). With another case,
+                    I(state=merged), I(state=replaced) and I(state=overridden) send it
+                    on every run.
                 type: str
               tag:
                 description: Tag value to be assigned
