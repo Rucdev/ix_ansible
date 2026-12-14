@@ -17,6 +17,21 @@ from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
 
 from .ix_module import TestIxModule
 
+# originate-default as IX2215 10.11.18 shows it: without
+# the default values, and always in this order whatever order was sent
+ORIGINATE_DEFAULT_LINES = {
+    "originate-default": {"metric": 1, "metric_type": 2, "tag": 0},
+    "originate-default metric 5": {"metric": 5, "metric_type": 2, "tag": 0},
+    "originate-default metric-type 1": {"metric": 1, "metric_type": 1, "tag": 0},
+    "originate-default tag 9": {"metric": 1, "metric_type": 2, "tag": 9},
+    "originate-default metric 7 metric-type 1 route-map rm1 tag 9": {
+        "metric": 7,
+        "metric_type": 1,
+        "route_map": "rm1",
+        "tag": 9,
+    },
+}
+
 
 class TestIxOspfv3Module(TestIxModule):
     """Unit tests of the ix_ospfv3 module."""
@@ -612,6 +627,134 @@ class TestIxOspfv3Module(TestIxModule):
             changed=True,
             commands=["ipv6 router ospf 99", "no area 1 stub"],
         )
+
+    def test_ix_ospfv3_originate_default_parsed(self) -> None:
+        """Parsed reads originate-default without the default values (#168)."""
+        for line, originate_default in ORIGINATE_DEFAULT_LINES.items():
+            with self.subTest(line=line):
+                set_module_args(
+                    {
+                        "running_config": f"ipv6 router ospf 1\n  {line}\n!\n",
+                        "state": "parsed",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["parsed"]["processes"][0]["originate_default"] == (
+                    originate_default
+                )
+
+    def test_ix_ospfv3_originate_default_idempotent(self) -> None:
+        """Giving the originate-default of the device changes nothing (#168)."""
+        defaults = {"metric": 1, "metric_type": 2, "tag": 0}
+        for line, originate_default in ORIGINATE_DEFAULT_LINES.items():
+            self.execute_show_command.return_value = (
+                f"ipv6 router ospf 99\n  {line}\n!\n"
+            )
+            # as gathered, and with only the values that differ from the defaults
+            without_defaults = {
+                k: v for k, v in originate_default.items() if defaults.get(k) != v
+            } or {"metric": 1}
+            for written in (originate_default, without_defaults):
+                for state in ("merged", "replaced", "overridden"):
+                    with self.subTest(line=line, written=written, state=state):
+                        set_module_args(
+                            {
+                                "config": self._process(originate_default=written),
+                                "state": state,
+                            },
+                        )
+                        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_originate_default_merged_keeps_route_map(self) -> None:
+        """Merged of another metric keeps the route-map of the device (#168).
+
+        main sent the line without the route-map on the second run, because
+        IX shows "originate-default route-map rm1" after the first one.
+        """
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              originate-default route-map rm1
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(originate_default={"metric": 1}),
+                "state": "merged",
+            },
+        )
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_replaced_removes_originate_default(self) -> None:
+        """Replaced removes an originate-default that IX shows without metric (#168)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              originate-default route-map rm1
+              router-id 10.255.0.1
+            !
+            """)
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(router_id="10.255.0.1"), "state": state},
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=[
+                        "ipv6 router ospf 99",
+                        "no originate-default metric 1 metric-type 2 route-map rm1 tag 0",
+                    ],
+                )
+
+    def test_ix_ospfv3_distance(self) -> None:
+        """Distance is read in the order IX shows it, with omitted values as 110 (#168)."""
+        lines = {
+            # IX2215 10.11.18 shows these
+            "distance intra-area 100 inter-area 120 external 150": {
+                "external": 150,
+                "inter_area": 120,
+                "intra_area": 100,
+            },
+            "distance inter-area 120 external 150": {
+                "external": 150,
+                "inter_area": 120,
+            },
+            "distance inter-area 120": {"inter_area": 120},
+            # the order ix_ospfv3 sends
+            "distance external 150 inter-area 120 intra-area 100": {
+                "external": 150,
+                "inter_area": 120,
+                "intra_area": 100,
+            },
+        }
+        for line, values in lines.items():
+            distance = {
+                "external": 110,
+                "inter_area": 110,
+                "intra_area": 110,
+                **values,
+            }
+            with self.subTest(line=line):
+                set_module_args(
+                    {
+                        "running_config": f"ipv6 router ospf 1\n  {line}\n!\n",
+                        "state": "parsed",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["parsed"]["processes"][0]["distance"] == distance
+
+                self.execute_show_command.return_value = (
+                    f"ipv6 router ospf 99\n  {line}\n!\n"
+                )
+                for state in ("merged", "replaced"):
+                    with self.subTest(line=line, state=state):
+                        set_module_args(
+                            {
+                                "config": self._process(distance=values),
+                                "state": state,
+                            },
+                        )
+                        self.execute_module(changed=False, commands=[])
 
     STUB_CONFIG = dedent("""\
         ipv6 router ospf 99

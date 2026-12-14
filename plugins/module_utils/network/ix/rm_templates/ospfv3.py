@@ -183,9 +183,13 @@ class Ospfv3Template(IxNetworkTemplate):
             "getval": re.compile(
                 r"""
                 \s+distance
-                (\sexternal\s(?P<external>\S+))?
-                (\sinter-area\s(?P<inter_area>\S+))?
-                (\sintra-area\s(?P<intra_area>\S+))?
+                # in any order: IX shows "intra-area inter-area external" and
+                # omits the values that are 110
+                (?:
+                    \sexternal\s(?P<external>\S+)
+                    |\sinter-area\s(?P<inter_area>\S+)
+                    |\sintra-area\s(?P<intra_area>\S+)
+                )*
                 $""",
                 re.VERBOSE,
             ),
@@ -234,10 +238,14 @@ class Ospfv3Template(IxNetworkTemplate):
             "getval": re.compile(
                 r"""
                 \s+originate-default
-                (\smetric\s(?P<metric>\S+))
-                (\smetric-type\s(?P<metric_type>\d))?
-                (\sroute-map\s(?P<route_map>\S+))?
-                (\stag\s(?P<tag>\d+))?
+                # in any order and each one optional: IX omits the default
+                # values (metric 1, metric-type 2, tag 0)
+                (?:
+                    \smetric\s(?P<metric>\S+)
+                    |\smetric-type\s(?P<metric_type>\d)
+                    |\sroute-map\s(?P<route_map>\S+)
+                    |\stag\s(?P<tag>\d+)
+                )*
                 $""",
                 re.VERBOSE,
             ),
