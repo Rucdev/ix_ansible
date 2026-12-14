@@ -21,12 +21,15 @@
 from __future__ import annotations
 
 import contextlib
+import inspect
 import json
 
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
     AnsibleExitJsonError,
@@ -91,12 +94,18 @@ class TestIxModule(ModuleTestCase):
         A module emits its warnings with module.warn(), and exit_json adds
         them to the result as "warnings"; this adds them in the same way.
         Passing warnings to exit_json is deprecated and is to be removed in
-        ansible-core 2.23, so the module must not do that itself.
+        ansible-core 2.23, so the module must not do that itself. This works
+        with failed=True too: fail_json adds the warnings in the same way.
         """
-        with patch("ansible.module_utils.basic.AnsibleModule.warn") as warn:
+        with patch.object(AnsibleModule, "warn", autospec=True) as warn:
             result = self.execute_module(**kwargs)
         assert "warnings" not in result, result
-        result["warnings"] = [call.args[0] for call in warn.call_args_list]
+        # The warning may be passed by position or by keyword.
+        signature = inspect.signature(AnsibleModule.warn)
+        result["warnings"] = [
+            signature.bind(*call.args, **call.kwargs).arguments["warning"]
+            for call in warn.call_args_list
+        ]
         # ansible-core accepts only a str as a warning.
         assert all(isinstance(w, str) for w in result["warnings"]), result
         return result
