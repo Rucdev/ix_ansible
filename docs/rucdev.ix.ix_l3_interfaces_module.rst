@@ -181,7 +181,7 @@ Parameters
                 </td>
                 <td>
                         <div>IPv6 address to be set for the Layer-3 logical interface mentioned in <em>name</em> option.</div>
-                        <div>The address format is &lt;ipv6 address&gt;/&lt;mask&gt;, the mask is number in range 0-128 eg. fd5d:12c9:2201:1::1/64</div>
+                        <div>The address format is &lt;ipv6 address&gt;/&lt;mask&gt;, the mask is number in range 1-128 eg. fd5d:12c9:2201:1::1/64</div>
                 </td>
             </tr>
                                 <tr>

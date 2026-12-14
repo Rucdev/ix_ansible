@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 # An address with a prefix length, "<address>/<length>", splits into two parts.
 ADDRESS_PARTS = 2
 IPV4_MAX_PREFIX_LENGTH = 32
+# "ipv6 address" takes prefix length 1 to 128 (10.11 Command Reference), and
+# IX rejects 0 with "% Invalid prefix length".
+IPV6_MIN_PREFIX_LENGTH = 1
 IPV6_MAX_PREFIX_LENGTH = 128
 # A prefix length is a decimal number without leading zeros, of up to 2 digits
 # for IPv4 and up to 3 digits for IPv6. IX accepts "/024" but stores it as "/24",
@@ -84,7 +87,7 @@ def validate_ipv4(module: AnsibleModule, value: str) -> None:
 
 
 def validate_ipv6(module: AnsibleModule, value: str) -> None:
-    """Fail the module unless value is an IPv6 address with a prefix length up to 128."""
+    """Fail the module unless value is an IPv6 address with a prefix length from 1 to 128."""
     if not value:
         return
 
@@ -98,10 +101,10 @@ def validate_ipv6(module: AnsibleModule, value: str) -> None:
     address, length = parts
     if (
         not IPV6_PREFIX_LENGTH_RE.fullmatch(length)
-        or int(length) > IPV6_MAX_PREFIX_LENGTH
+        or not IPV6_MIN_PREFIX_LENGTH <= int(length) <= IPV6_MAX_PREFIX_LENGTH
     ):
         module.fail_json(
-            msg=f"invalid value for mask: {length}, mask should be in range 0-128",
+            msg=f"invalid value for mask: {length}, mask should be in range 1-128",
         )
         return
 
