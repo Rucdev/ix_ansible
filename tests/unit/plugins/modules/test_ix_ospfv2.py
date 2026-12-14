@@ -368,6 +368,7 @@ class TestIxOspfv2Module(TestIxModule):
                         {
                             "area_id": "5",
                             "nssa": {
+                                "set": True,
                                 "no_summary": True,
                                 "translate": True,
                                 "stability_interval": 10,
@@ -667,6 +668,159 @@ class TestIxOspfv2Module(TestIxModule):
                             },
                         )
                         self.execute_module(changed=False, commands=[])
+
+    # as IX2215 10.11.18 shows an NSSA without options and one with an option
+    NSSA_CONFIG = dedent("""\
+        ip router ospf 99
+          area 2
+          area 3
+          area 2 nssa
+          area 3 nssa translate
+        !
+        """)
+
+    def test_ix_ospfv2_nssa_gathered(self) -> None:
+        """Gathered reads an NSSA without options as nssa.set (#168)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["areas"] == [
+            {"area_id": "2", "nssa": {"set": True}},
+            {"area_id": "3", "nssa": {"set": True, "translate": True}},
+        ]
+
+    def test_ix_ospfv2_nssa_idempotent(self) -> None:
+        """Giving the NSSA settings of the device changes nothing (#168)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        written = {
+            "as gathered": ({"set": True}, {"set": True, "translate": True}),
+            "other forms": (
+                {"set": True, "no_summary": False},
+                {"translate": True, "no_summary": False},
+            ),
+            # main sent "area 2 nssa" on every run for this form
+            "false option only": ({"translate": False}, {"translate": True}),
+        }
+        for name, (nssa2, nssa3) in written.items():
+            areas = [
+                {"area_id": "2", "nssa": nssa2},
+                {"area_id": "3", "nssa": nssa3},
+            ]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(written=name, state=state):
+                    set_module_args(
+                        {"config": self._process(areas=areas), "state": state},
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_nssa_replaced(self) -> None:
+        """Replaced removes an NSSA without options and drops options (#168).
+
+        "area N nssa" replaces all the options of the NSSA, and "no area N
+        nssa" removes the NSSA whatever options follow (IX2215 10.11.18).
+        """
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        areas = [{"area_id": "2"}, {"area_id": "3", "nssa": {"set": True}}]
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(areas=areas), "state": state},
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=["ip router ospf 99", "no area 2 nssa", "area 3 nssa"],
+                )
+
+    def test_ix_ospfv2_nssa_set_merged(self) -> None:
+        """Merged with nssa.set makes an area an NSSA without options (#168)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 2
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    areas=[{"area_id": "2", "nssa": {"set": True}}],
+                ),
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["ip router ospf 99", "area 2 nssa"],
+        )
+
+    def test_ix_ospfv2_nssa_set_false(self) -> None:
+        """nssa.set false removes the NSSA, also in merged (#168, as #173 expects for stub)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        areas = [
+            {"area_id": "2", "nssa": {"set": False}},
+            # the options of the device are merged in, but set false wins
+            {"area_id": "3", "nssa": {"set": False, "no_summary": False}},
+        ]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(areas=areas), "state": state},
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "ip router ospf 99",
+                        "no area 2 nssa",
+                        "no area 3 nssa translate",
+                    ],
+                )
+
+    def test_ix_ospfv2_nssa_set_false_not_nssa(self) -> None:
+        """nssa.set false on an area that is not an NSSA sends nothing (#168)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 2
+            !
+            """)
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(
+                            areas=[{"area_id": "2", "nssa": {"set": False}}],
+                        ),
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_nssa_set_false_with_option_fails(self) -> None:
+        """nssa.set false with another nssa option fails before sending (#168)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(
+                            areas=[
+                                {
+                                    "area_id": "2",
+                                    "nssa": {
+                                        "set": False,
+                                        "translate": True,
+                                        "default_metric": 5,
+                                    },
+                                },
+                            ],
+                        ),
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "process 99 area 2: nssa.set false cannot be given with "
+                    "default_metric, translate"
+                )
 
     NSSA_RANGES_CONFIG = dedent("""\
         ip router ospf 1

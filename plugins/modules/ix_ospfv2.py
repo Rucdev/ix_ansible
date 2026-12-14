@@ -67,6 +67,19 @@ options:
                   - Settings for configuring the area as a nssa
                 type: dict
                 suboptions:
+                  set:
+                    description:
+                      - Configure the area as an NSSA (C(area <area_id> nssa)), with
+                        no other option.
+                      - Any other option of I(nssa) also configures it, so this is
+                        needed only for an NSSA without options. The device shows such
+                        an NSSA as C(area <area_id> nssa), which the module returns as
+                        I(set=true).
+                      - C(false) means that the area is not an NSSA. The module removes
+                        the NSSA (C(no area <area_id> nssa)) if the area is one, also with
+                        I(state=merged). It cannot be given with another option of
+                        I(nssa).
+                    type: bool
                   no_summary:
                     description: Do not send summary LSA to Not-So-Stubby area
                     type: bool

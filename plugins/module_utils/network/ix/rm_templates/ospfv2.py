@@ -167,7 +167,7 @@ class Ospfv2Template(IxNetworkTemplate):
             "getval": re.compile(
                 r"""
                 \s+area\s(?P<area_id>\S+)
-                (\s(?P<nssa>nssa))?
+                \s(?P<nssa>nssa)
                 (\s(?P<no_summary>no-summary))?
                 (\sstability-interval\s(?P<stability_interval>\d+))?
                 (\s(?P<translate>translate))?
@@ -184,6 +184,7 @@ class Ospfv2Template(IxNetworkTemplate):
                             "{{ area_id }}": {
                                 "area_id": "{{ area_id }}",
                                 "nssa": {
+                                    "set": "{{ True if nssa is defined }}",
                                     "no_summary": "{{ True if no_summary is defined }}",
                                     "stability_interval": "{{ stability_interval }}",
                                     "translate": "{{ True if translate is defined }}",
