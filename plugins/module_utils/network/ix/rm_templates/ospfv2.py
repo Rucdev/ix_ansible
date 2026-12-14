@@ -292,7 +292,11 @@ class Ospfv2Template(IxNetworkTemplate):
                 $""",
                 re.VERBOSE,
             ),
-            "setval": "compatible {{ 'rfc1583' if compatible.rfc1583 }}",
+            # Compared as a bool: true sends "compatible rfc1583", false sends
+            # "no compatible rfc1583" only when the device has the line.
+            # IX has no other keyword after "compatible".
+            "setval": "compatible rfc1583",
+            "compval": "compatible.rfc1583",
             "result": {
                 "processes": {
                     "{{ pid }}": {
