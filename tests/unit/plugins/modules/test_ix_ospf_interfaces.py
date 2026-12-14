@@ -8,12 +8,14 @@
 
 from __future__ import annotations
 
+import importlib.util
+
+from contextlib import contextmanager
 from textwrap import dedent
-from typing import ClassVar, NoReturn
+from typing import TYPE_CHECKING, ClassVar, NoReturn
 from unittest.mock import patch
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.common.parameters import remove_values
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospf_interfaces
 from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
@@ -24,12 +26,38 @@ from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
 
 from .ix_module import TestIxModule
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
-def exit_json_no_log(module: AnsibleModule, **kwargs: object) -> NoReturn:
-    # Hide the no_log values like the real AnsibleModule.exit_json does.
-    """Raise AnsibleExitJsonError with the no_log values hidden, as exit_json does."""
-    kwargs.setdefault("changed", False)
-    raise AnsibleExitJsonError(remove_values(kwargs, module.no_log_values))
+
+@contextmanager
+def hidden_values() -> Iterator[set]:
+    """Yield the set of values that ansible-core is to hide for the module run.
+
+    Up to ansible-core 2.21, exit_json replaces the no_log values of the
+    module in its result, so the set holds them when the module exits. From
+    2.22, exit_json no longer does that: the module registers the no_log
+    values as secrets, sends them to the controller, and the controller masks
+    them; the set holds the values registered while the module runs.
+    """
+    values: set = set()
+    secrets = importlib.util.find_spec("ansible.module_utils.secrets")
+    if secrets is None:
+
+        def exit_json(module: AnsibleModule, **kwargs: object) -> NoReturn:
+            values.update(module.no_log_values)
+            kwargs.setdefault("changed", False)
+            raise AnsibleExitJsonError(kwargs)
+
+        with patch.object(AnsibleModule, "exit_json", exit_json):
+            yield values
+    else:
+        # Records the values even if an earlier test registered them already.
+        with patch(
+            "ansible.module_utils.secrets.register_secrets",
+            side_effect=values.update,
+        ):
+            yield values
 
 
 class TestIxOspfInterfacesModule(TestIxModule):
@@ -1222,8 +1250,9 @@ class TestIxOspfInterfacesModule(TestIxModule):
         self.execute_module(changed=True, commands=commands, sort=False)
 
     def test_ix_ospf_interfaces_gathered_authentication_no_log(self) -> None:
-        # Only the password read from the device may be hidden in the result.
-        """Gathered hides only the password, not the key ID or other values."""
+        # If the key ID were hidden too, every "1" in the output would be
+        # hidden, as in GigaEthernet********.0.
+        """Gathered hides only the password read from the device."""
         self.execute_show_command.return_value = dedent("""\
             interface GigaEthernet1.0
               no ip address
@@ -1234,7 +1263,7 @@ class TestIxOspfInterfacesModule(TestIxModule):
             !
             """)
         set_module_args({"state": "gathered"})
-        with patch.object(AnsibleModule, "exit_json", exit_json_no_log):
+        with hidden_values() as hidden:
             result = self.execute_module(changed=False)
         gathered = [
             {
@@ -1246,16 +1275,17 @@ class TestIxOspfInterfacesModule(TestIxModule):
                         "cost": 10,
                         "message_digest_key": {
                             "key_id": 1,
-                            "password": "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER",
+                            "password": "md5pw001",
                         },
                     },
                 ],
             },
         ]
         assert gathered == result["gathered"]
+        assert hidden == {"md5pw001"}
 
     def test_ix_ospf_interfaces_deleted_authentication_no_log(self) -> None:
-        """Deleted hides only the password in the result."""
+        """Deleted hides only the password, not the key ID."""
         self.execute_show_command.return_value = dedent("""\
             interface GigaEthernet1.0
               no ip address
@@ -1279,10 +1309,11 @@ class TestIxOspfInterfacesModule(TestIxModule):
             "interface GigaEthernet1.0",
             "no ip ospf authentication message-digest",
             "no ip ospf cost 10",
-            "no ip ospf message-digest-key 1 ********",
+            "no ip ospf message-digest-key 1 md5pw001",
         ]
-        with patch.object(AnsibleModule, "exit_json", exit_json_no_log):
+        with hidden_values() as hidden:
             self.execute_module(changed=True, commands=commands, sort=False)
+        assert hidden == {"md5pw001"}
 
     def test_ix_ospf_interfaces_authentication_key_literal_like(self) -> None:
         """A key that Python reads as a value is read as written (#150)."""

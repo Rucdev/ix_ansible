@@ -33,12 +33,12 @@ version_added: 0.1.0
 import json
 import re
 
+from collections.abc import Mapping
 from functools import wraps
 from typing import TYPE_CHECKING
 
 from ansible.errors import AnsibleConnectionFailure
-from ansible.module_utils._text import to_text
-from ansible.module_utils.common._collections_compat import Mapping
+from ansible.module_utils.common.text.converters import to_text
 from ansible.utils.display import Display
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.config import (
     NetworkConfig,

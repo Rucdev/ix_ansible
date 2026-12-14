@@ -25,7 +25,8 @@ collections:
 
 ## Requirements
 
-- `ansible.netcommon` >= 7.1.0 (installed automatically as a dependency)
+- `ansible-core` >= 2.20.0
+- `ansible.netcommon` >= 8.6.0 (installed automatically as a dependency)
 
 ## Using this collection
 
@@ -84,7 +85,7 @@ for how to set up a development environment and run the linters and tests.
 <!--start requires_ansible-->
 ## Ansible version compatibility
 
-This collection has been tested against the following Ansible versions: **>=2.15.0**.
+This collection has been tested against the following Ansible versions: **>=2.20.0**.
 
 Plugins and modules within a collection may be tested with only specific Ansible versions.
 A collection may contain metadata that identifies these versions.

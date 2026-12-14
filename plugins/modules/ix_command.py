@@ -127,14 +127,14 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.ix import (
 )
 
 
-def parse_commands(module: AnsibleModule, warnings: list) -> list:
+def parse_commands(module: AnsibleModule) -> list:
     """Return the commands to run; in check mode, skip non-show commands with a warning."""
     commands = transform_commands(module)
 
     if module.check_mode:
         for item in list(commands):
             if not item["command"].startswith("show"):
-                warnings.append(
+                module.warn(
                     f"Only show commands are supported when using check mode, not executing {item['command']}",
                 )
                 commands.remove(item)
@@ -150,9 +150,8 @@ def main() -> None:
         "interval": {"default": 1, "type": "int"},
     }
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=True)
-    warnings = []
-    result = {"changed": False, "warnings": warnings}
-    commands = parse_commands(module, warnings)
+    result = {"changed": False}
+    commands = parse_commands(module)
     wait_for = module.params["wait_for"] or []
     conditionals = []
 

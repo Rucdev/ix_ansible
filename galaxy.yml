@@ -11,7 +11,7 @@ description: Ansible collection for NEC UNIVERGE IX series routers
 license_file: LICENSE
 tags: [nec, ix, univerge, router, networking]
 dependencies:
-  "ansible.netcommon": ">=7.1.0"
+  "ansible.netcommon": ">=8.6.0"
 repository: https://github.com/Rucdev/ix_ansible.git
 documentation: https://github.com/Rucdev/ix_ansible/tree/main/docs
 homepage: https://github.com/Rucdev/ix_ansible

@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 import tempfile
 
+from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
 import pytest
 
-from ansible.module_utils._text import to_bytes
-from ansible.module_utils.common._collections_compat import MutableMapping
+from ansible.module_utils.common.text.converters import to_bytes
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

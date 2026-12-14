@@ -234,8 +234,8 @@ RETURN = """"""
 
 from typing import TYPE_CHECKING
 
-from ansible.module_utils._text import to_text
 from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.common.text.converters import to_text
 from ansible.module_utils.connection import ConnectionError as AnsibleConnectionError
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.config import (
     NetworkConfig,
@@ -284,7 +284,7 @@ def save_config(module: AnsibleModule, result: dict) -> None:
         run_commands(module, "copy running-config startup-config\r", configure=True)
     else:
         module.warn(
-            "Skipping command `copy running-config start-config` due to check_mode. Configuration not copied to non-volatile storage",
+            "Skipping command `copy running-config startup-config` due to check_mode. Configuration not copied to non-volatile storage",
         )
 
 
@@ -494,8 +494,6 @@ def main() -> None:
     )
 
     result = {"changed": False}
-    warnings = []
-    result["warnings"] = warnings
     diff_ignore_lines = module.params["diff_ignore_lines"]
     flags = []
     connection = get_connection(module)

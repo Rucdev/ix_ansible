@@ -28,8 +28,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.2
 
-      # Each tool runs in its own environment with a pinned version. ansible-lint
-      # and zizmor cannot share the pyproject.toml environment (ansible 6.4.0).
+      # Each tool runs in its own environment with a pinned version, apart from
+      # the pyproject.toml environment.
       - name: black
         run: uvx black@26.10.1 --check --diff .
 
@@ -72,7 +72,7 @@ jobs:
         run: uvx zizmor@1.33.1 --offline --persona=auditor .
 
       - name: ansible-lint
-        run: uvx --with ansible-core==2.21.6 ansible-lint@26.11.1 --offline
+        run: uvx --with ansible-core==2.22.1 ansible-lint@26.11.1 --offline
 
   build:
     name: Build
@@ -88,7 +88,7 @@ jobs:
 
       # Same version and command as the release workflow.
       - name: Install ansible-core
-        run: python -m pip install "ansible-core==2.21.6"
+        run: python -m pip install "ansible-core==2.22.1"
 
       - name: Build collection
         run: ansible-galaxy collection build --output-path "${RUNNER_TEMP}/dist"
@@ -123,7 +123,8 @@ jobs:
       fail-fast: false
       matrix:
         # ansible-core versions still in support. Each one needs
-        # tests/sanity/ignore-<version>.txt.
+        # tests/sanity/ignore-<version>.txt, and requires_ansible in
+        # meta/runtime.yml is the oldest of them (see CONTRIBUTING.md).
         ansible-core: ["2.20", "2.21", "2.22"]
     steps:
       # ansible-test needs the collection at ansible_collections/<namespace>/<name>,
@@ -153,13 +154,18 @@ jobs:
         run: ansible-test sanity --docker default --color yes
 
   units:
-    name: Units (ansible-core ${{ matrix.ansible-core }})
+    name: Units (ansible-core ${{ matrix.ansible-core }}${{ matrix.netcommon && format(', ansible.netcommon {0}', matrix.netcommon) || '' }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        # Same versions as the sanity job.
+        # Same versions as the sanity job, with the latest ansible.netcommon.
         ansible-core: ["2.20", "2.21", "2.22"]
+        netcommon: [""]
+        # The oldest versions that galaxy.yml and meta/runtime.yml allow.
+        include:
+          - ansible-core: "2.20"
+            netcommon: "8.6.0"
     steps:
       # The tests import this collection as ansible_collections.rucdev.ix, so it is
       # checked out at that path, as in the sanity job.
@@ -180,7 +186,9 @@ jobs:
 
       # Installs into ./ansible_collections/ansible/, next to this collection.
       - name: Install collection dependencies
-        run: ansible-galaxy collection install -p . ansible.netcommon
+        env:
+          NETCOMMON_VERSION: ${{ matrix.netcommon }}
+        run: ansible-galaxy collection install -p . "ansible.netcommon${NETCOMMON_VERSION:+:==${NETCOMMON_VERSION}}"
 
       # "python -m" puts the working directory on sys.path, so ansible_collections
       # (this collection and the dependencies installed above) is importable.
@@ -200,8 +208,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
 
       # Same environment as local development: pyproject.toml, which pins ansible
-      # to 6.4.0 (ansible-core 2.13). That is older than requires_ansible, so this
-      # only checks the development environment, not a supported version.
+      # to 15.1.0 (ansible-core 2.22.1). The tests use the ansible.netcommon that
+      # comes with it, not one that ansible-galaxy installs.
       - name: Install dependencies
         run: uv sync --project ansible_collections/rucdev/ix
 

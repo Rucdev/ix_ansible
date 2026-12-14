@@ -103,3 +103,26 @@ class TestIxCommandModule(TestIxModule):
         )
         assert result["failed_conditions"] == ["result[0] contains IX3315"]
         assert self.run_commands.call_count == RETRIES + 1
+
+    def test_ix_command_check_mode_skips_other_commands(self) -> None:
+        """In check mode, only show commands run; each other command is skipped with a warning."""
+        set_module_args(
+            {
+                "commands": ["show version", "clear arp"],
+                "_ansible_check_mode": True,
+            },
+        )
+        result = self.execute_module_with_warnings(changed=False)
+        sent = [item["command"] for item in self.run_commands.call_args.args[1]]
+        assert sent == ["show version"]
+        assert result["warnings"] == [
+            "Only show commands are supported when using check mode, not executing clear arp",
+        ]
+
+    def test_ix_command_runs_other_commands(self) -> None:
+        """Outside check mode, every command runs without a warning."""
+        set_module_args({"commands": ["show version", "clear arp"]})
+        result = self.execute_module_with_warnings(changed=False)
+        sent = [item["command"] for item in self.run_commands.call_args.args[1]]
+        assert sent == ["show version", "clear arp"]
+        assert result["warnings"] == []

@@ -79,18 +79,15 @@ class TestIxConfigModule(TestIxModule):
         self.get_config.return_value = RUNNING_CONFIG
         self.run_commands.return_value = [RUNNING_CONFIG]
 
-    def assert_str_warnings(self, result: dict) -> None:
-        # ansible-core rejects any warning that is not a str.
-        """Check that every warning is a str, as ansible-core requires."""
-        for warning in result.get("warnings", []):
-            assert isinstance(warning, str), result["warnings"]
-
     def test_ix_config_lines_diff(self) -> None:
         """With lines in diff mode, the missing line is sent."""
         set_module_args({"lines": ["hostname Router2"], "_ansible_diff": True})
-        result = self.execute_module(changed=True, commands=["hostname Router2"])
+        result = self.execute_module_with_warnings(
+            changed=True,
+            commands=["hostname Router2"],
+        )
         self.conn.edit_config.assert_called_once_with(candidate=["hostname Router2"])
-        self.assert_str_warnings(result)
+        assert result["warnings"] == []
 
     def test_ix_config_lines_diff_check_mode(self) -> None:
         """With lines in diff and check mode, the line is reported but not sent."""
@@ -101,27 +98,45 @@ class TestIxConfigModule(TestIxModule):
                 "_ansible_check_mode": True,
             },
         )
-        result = self.execute_module(changed=True, commands=["hostname Router2"])
+        result = self.execute_module_with_warnings(
+            changed=True,
+            commands=["hostname Router2"],
+        )
         self.conn.edit_config.assert_not_called()
-        self.assert_str_warnings(result)
+        assert result["warnings"] == []
 
     def test_ix_config_src_diff(self) -> None:
         """With src in diff mode, the missing line is sent."""
         set_module_args({"src": "hostname Router2\n", "_ansible_diff": True})
-        result = self.execute_module(changed=True, commands=["hostname Router2"])
+        result = self.execute_module_with_warnings(
+            changed=True,
+            commands=["hostname Router2"],
+        )
         self.conn.edit_config.assert_called_once_with(candidate=["hostname Router2"])
-        self.assert_str_warnings(result)
+        assert result["warnings"] == []
 
     def test_ix_config_save_when_always_diff(self) -> None:
         """With save_when always, the config is saved in diff mode too."""
         set_module_args({"save_when": "always", "_ansible_diff": True})
-        result = self.execute_module(changed=True)
+        result = self.execute_module_with_warnings(changed=True)
         self.run_commands.assert_any_call(
             ANY,
             "copy running-config startup-config\r",
             configure=True,
         )
-        self.assert_str_warnings(result)
+        assert result["warnings"] == []
+
+    def test_ix_config_save_when_always_check_mode(self) -> None:
+        """In check mode, save_when always does not save and warns about it."""
+        set_module_args({"save_when": "always", "_ansible_check_mode": True})
+        result = self.execute_module_with_warnings(changed=True)
+        self.run_commands.assert_not_called()
+        assert result["warnings"] == [
+            (
+                "Skipping command `copy running-config startup-config` due to check_mode."
+                " Configuration not copied to non-volatile storage"
+            ),
+        ]
 
     def test_ix_config_diff_against_intended(self) -> None:
         """With diff_against intended, the difference from intended_config is reported."""
@@ -133,9 +148,9 @@ class TestIxConfigModule(TestIxModule):
                 "_ansible_diff": True,
             },
         )
-        result = self.execute_module(changed=True)
+        result = self.execute_module_with_warnings(changed=True)
         self.conn.edit_config.assert_not_called()
         assert "hostname Router1" in result["diff"]["before"]
         assert "hostname Router9" not in result["diff"]["before"]
         assert "hostname Router9" in result["diff"]["after"]
-        self.assert_str_warnings(result)
+        assert result["warnings"] == []
