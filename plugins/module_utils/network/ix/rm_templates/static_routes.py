@@ -11,13 +11,18 @@ facilitates both facts gathering and native command generation for
 the given network resource.
 
 IX syntax (verified on IX2215 10.10.29). Options are keywords; the device
-accepts them in any order but shows them in this order in running-config,
-and omits default values (distance 1, metric 1):
+accepts them in any order and omits default values (distance 1, metric 1)
+from running-config:
 
   ip route [vrf V] <dest|default> [<gateway>] [<interface>]
            [connected] [dhcp] [distance N] [metric N] [tag N]
   ipv6 route <dest|default> [<gateway>[%<interface>]] [<interface>]
            [dhcp] [ra] [distance N] [metric N] [tag N]
+
+running-config shows the options of an IPv4 route in this order (IX2215
+10.10.29 and 10.11.18). IPv6 routes were recorded in this order on 10.10.29,
+but 10.11.18 shows them as "metric tag distance", so the IPv6 parser reads
+them in any order. Commands are sent in the order above.
 
 A route is identified by dest + gateway + interface (+ connected/dhcp/ra).
 Re-entering the same route REPLACES its options, and "no ip route <dest>
@@ -66,7 +71,7 @@ def _route_head(data: dict) -> str:
 
 
 def _tmplt_route(data: dict) -> str:
-    """Full command in running-config order. Default values are omitted."""
+    """Full command, with the options in the order of the syntax above. Default values are omitted."""
     cmd = _route_head(data)
     for opt in ("distance", "metric", "tag"):
         if data.get(opt) is not None:
@@ -145,9 +150,12 @@ class StaticRoutesTemplate(IxNetworkTemplate):
                 + r"""))?
                 (\s(?P<dhcp>dhcp))?
                 (\s(?P<ra>ra))?
-                (\sdistance\s(?P<distance>\d+))?
-                (\smetric\s(?P<metric>\d+))?
-                (\stag\s(?P<tag>\d+))?
+                # in any order: 10.11.18 shows "metric tag distance"
+                (?:
+                    \sdistance\s(?P<distance>\d+)
+                    |\smetric\s(?P<metric>\d+)
+                    |\stag\s(?P<tag>\d+)
+                )*
                 \s*$""",
                 re.VERBOSE,
             ),
