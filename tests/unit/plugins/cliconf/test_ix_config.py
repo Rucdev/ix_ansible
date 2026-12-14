@@ -133,7 +133,7 @@ class TestIxConfigModule(TestIxModule):
         self.run_commands.assert_not_called()
         assert result["warnings"] == [
             (
-                "Skipping command `copy running-config start-config` due to check_mode."
+                "Skipping command `copy running-config startup-config` due to check_mode."
                 " Configuration not copied to non-volatile storage"
             ),
         ]

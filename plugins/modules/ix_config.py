@@ -284,7 +284,7 @@ def save_config(module: AnsibleModule, result: dict) -> None:
         run_commands(module, "copy running-config startup-config\r", configure=True)
     else:
         module.warn(
-            "Skipping command `copy running-config start-config` due to check_mode. Configuration not copied to non-volatile storage",
+            "Skipping command `copy running-config startup-config` due to check_mode. Configuration not copied to non-volatile storage",
         )
 
 
