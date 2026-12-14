@@ -98,16 +98,24 @@ class Interfaces(ResourceModule):
             validate_interface_name(self._module, want["name"], "name")
 
     def validate_descriptions(self) -> None:
-        """Fail the module if a description in want starts with a space.
+        """Fail the module if a description in want is not stored as written.
 
         IX removes the leading spaces of a description (verified on IX2215
-        10.11.18), so the running-config never matches such a description and
-        the module would send it again on every run.
+        10.11.18). The Command Reference Manual allows only ASCII characters in
+        commands, in its notes on command input; IX takes other characters
+        without an error but clears the top bit of each of their bytes
+        (verified on IX2215 10.11.17). The running-config never matches such a
+        description, so the module would send it again on every run.
         """
         for want in self.want:
-            if want.get("description", "").startswith(" "):
+            description = want.get("description", "")
+            if description.startswith(" "):
                 self._module.fail_json(
                     msg=f"description of {want['name']} starts with a space, which IX removes; remove the leading spaces",
+                )
+            if not description.isascii():
+                self._module.fail_json(
+                    msg=f"description of {want['name']} has a non-ASCII character, which IX does not store as written; use only ASCII characters",
                 )
 
     def _compare(self, want: dict, have: dict) -> None:
