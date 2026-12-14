@@ -738,6 +738,141 @@ class TestIxOspfInterfacesModule(TestIxModule):
             ],
         )
 
+    # IX keeps one OSPFv3 neighbor per process ID and router ID (#177).
+    V3_3_NEW_ADDRESS: ClassVar[dict] = dict(V3_3, address="2001:db8:91::33")
+
+    def test_ix_ospf_interfaces_neighbor_v3_address_change(self) -> None:
+        """A new neighbor_v3 address is sent without removing the old one (#177).
+
+        Entering the neighbor with another address replaces it on IX, and
+        "no ipv6 ospf neighbor" with the old address would remove the new one.
+        """
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                self.execute_show_command.return_value = self.NEIGHBORS
+                set_module_args(
+                    {
+                        "config": self._neighbors(
+                            v2=[self.V2_3, self.V2_4],
+                            v3=[self.V3_3_NEW_ADDRESS],
+                        ),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "interface GigaEthernet1.0",
+                        "ipv6 ospf neighbor 1 10.0.91.3 2001:db8:91::33 poll-interval 180 priority 10",
+                    ],
+                )
+
+    def test_ix_ospf_interfaces_neighbor_v3_address_change_idempotent(self) -> None:
+        """The neighbor_v3 with the new address is idempotent (#177)."""
+        self.execute_show_command.return_value = self.NEIGHBORS.replace(
+            "2001:db8:91::3 ",
+            "2001:db8:91::33 ",
+        )
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._neighbors(
+                            v2=[self.V2_3, self.V2_4],
+                            v3=[self.V3_3_NEW_ADDRESS],
+                        ),
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospf_interfaces_neighbor_v3_other_router_id(self) -> None:
+        """Replaced removes a neighbor_v3 whose router ID the config leaves out."""
+        self.execute_show_command.return_value = self.NEIGHBORS
+        set_module_args(
+            {
+                "config": self._neighbors(
+                    v2=[self.V2_3, self.V2_4],
+                    v3=[
+                        dict(self.V3_3, router_id="10.0.91.4"),
+                        dict(self.V3_3, process_id=2),
+                    ],
+                ),
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "interface GigaEthernet1.0",
+                "ipv6 ospf neighbor 1 10.0.91.4 2001:db8:91::3 poll-interval 180 priority 10",
+                "ipv6 ospf neighbor 2 10.0.91.3 2001:db8:91::3 poll-interval 180 priority 10",
+                "no ipv6 ospf neighbor 1 10.0.91.3 2001:db8:91::3",
+            ],
+        )
+
+    def test_ix_ospf_interfaces_neighbor_v3_deleted_after_address_change(self) -> None:
+        """Deleted removes the neighbor_v3 with the address that the device has."""
+        self.execute_show_command.return_value = self.NEIGHBORS.replace(
+            "2001:db8:91::3 ",
+            "2001:db8:91::33 ",
+        )
+        set_module_args({"config": [{"name": "GigaEthernet1.0"}], "state": "deleted"})
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "interface GigaEthernet1.0",
+                "no ip ospf network non-broadcast",
+                "no ip ospf neighbor 10.0.91.3",
+                "no ip ospf neighbor 10.0.91.4",
+                "no ipv6 ospf neighbor 1 10.0.91.3 2001:db8:91::33",
+            ],
+        )
+
+    def test_ix_ospf_interfaces_neighbor_v3_same_key_last_wins(self) -> None:
+        """Of neighbor_v3 entries with the same process and router ID, the last one is used.
+
+        IX keeps only the last of them when the lines are entered in order, so
+        sending every entry would change the device on every run.
+        """
+        v3 = [self.V3_3_NEW_ADDRESS, dict(self.V3_3, address="2001:db8:91::34")]
+        with self.subTest(state="rendered"):
+            set_module_args(
+                {"config": self._neighbors(v3=v3), "state": "rendered"},
+            )
+            result = self.execute_module(changed=False)
+            assert result["rendered"] == [
+                "interface GigaEthernet1.0",
+                "ip ospf network non-broadcast",
+                "ipv6 ospf neighbor 1 10.0.91.3 2001:db8:91::34 poll-interval 180 priority 10",
+            ]
+        for state in ("merged", "replaced"):
+            with self.subTest(state=state):
+                self.execute_show_command.return_value = self.NEIGHBORS
+                set_module_args(
+                    {
+                        "config": self._neighbors(v2=[self.V2_3, self.V2_4], v3=v3),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "interface GigaEthernet1.0",
+                        "ipv6 ospf neighbor 1 10.0.91.3 2001:db8:91::34 poll-interval 180 priority 10",
+                    ],
+                )
+            with self.subTest(state=state, run="idempotent"):
+                self.execute_show_command.return_value = self.NEIGHBORS.replace(
+                    "2001:db8:91::3 ",
+                    "2001:db8:91::34 ",
+                )
+                self.execute_module(changed=False, commands=[])
+
     def test_ix_ospf_interfaces_neighbor_requires_router_id(self) -> None:
         """A neighbor without router_id is rejected."""
         set_module_args(

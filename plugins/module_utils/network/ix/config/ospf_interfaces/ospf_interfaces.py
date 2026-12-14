@@ -39,10 +39,13 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
-# fields that identify a neighbor entry; the other fields are its options
+# fields that identify a neighbor entry, as IX does; the other fields are its
+# options. IX keeps one OSPFv3 neighbor per process ID and router ID: entering
+# it with another address replaces the address, and "no ipv6 ospf neighbor"
+# removes it whatever address follows (#177).
 NEIGHBOR_KEYS = {
     "neighbor_v2": ("router_id",),
-    "neighbor_v3": ("process_id", "router_id", "address"),
+    "neighbor_v3": ("process_id", "router_id"),
 }
 
 
@@ -170,8 +173,10 @@ class OspfInterfaces(ResourceModule):
         """Add the commands that turn the neighbors of have into those of want.
 
         process_list_attr() keys the neighbors by their NEIGHBOR_KEYS fields.
-        Re-entering a neighbor replaces all of its options on IX, so a changed
-        entry is simply sent again; removal needs only the key.
+        Re-entering a neighbor replaces all of its options on IX (for
+        neighbor_v3 also the address), so a changed entry is simply sent
+        again; removal needs only the key. A removal of neighbor_v3 sends the
+        address of have, which the command takes but IX does not compare.
         """
         for attr in NEIGHBOR_KEYS:
             wnbrs = want.get(attr, {})
@@ -198,7 +203,11 @@ class OspfInterfaces(ResourceModule):
         return list_to_dict
 
     def process_list_attr(self, add_fam: dict) -> dict:
-        """Return the address families of an interface keyed by AFI."""
+        """Return the address families of an interface keyed by AFI.
+
+        Entries with the same NEIGHBOR_KEYS fields collapse into the last one,
+        which is what IX keeps when the lines are entered in that order.
+        """
         item = {}
         for entry in add_fam.get("address_family") or []:
             ag = dict(entry)

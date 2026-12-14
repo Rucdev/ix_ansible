@@ -380,6 +380,8 @@ Parameters
                         <div>Register adjacent routers on the NBMA(Non-Broadcast Multiple Access) interface.</div>
                         <div>Unicast transmission is performed only when the interface type is NBMA.</div>
                         <div>Valid only when afi = ipv6.</div>
+                        <div>IX keeps one neighbor per <em>process_id</em> and <em>router_id</em>. An entry whose <em>process_id</em> and <em>router_id</em> are already configured with another <em>address</em> replaces that neighbor, so the module sends it without removing the old one.</div>
+                        <div>If the list has more than one entry with the same <em>process_id</em> and <em>router_id</em>, the module uses only the last one, which is what IX keeps when the lines are entered in that order.</div>
                 </td>
             </tr>
                                 <tr>
