@@ -82,6 +82,10 @@ class Ospfv2(ResourceModule):
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
 
+        # after the merge, so that with merged the defaults still replace
+        # a not-advertise or a tag of the range on the device
+        self._drop_nssa_range_defaults(wantd)
+
         if self.state != "deleted":
             self._validate_default_cost(wantd)
 
@@ -120,6 +124,20 @@ class Ospfv2(ResourceModule):
         if processes:
             self._list_to_dict(processes)
         return processes
+
+    @staticmethod
+    def _drop_nssa_range_defaults(processes: dict) -> None:
+        """Remove not_advertise false and tag 0 from the NSSA ranges.
+
+        They are the defaults of "nssa-range", and IX shows neither of them,
+        so a range is compared and sent as if they were left out.
+        """
+        for proc in processes.values():
+            for entry in (proc.get("nssa_ranges") or {}).values():
+                if entry.get("not_advertise") is False:
+                    del entry["not_advertise"]
+                if entry.get("tag") == "0":
+                    del entry["tag"]
 
     def _validate_default_cost(self, processes: dict) -> None:
         """Fail if default_cost is given for an area that is not a stub area.

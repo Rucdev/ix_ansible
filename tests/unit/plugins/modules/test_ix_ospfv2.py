@@ -625,6 +625,99 @@ class TestIxOspfv2Module(TestIxModule):
         set_module_args({"state": "deleted"})
         self.execute_module(changed=True, commands=["no ip router ospf 1"])
 
+    NSSA_RANGES_99 = dedent("""\
+        ip router ospf 99
+          nssa-range 10.97.0.0/16
+          nssa-range 10.98.0.0/16 not-advertise tag 5
+        !
+        """)
+
+    def test_ix_ospfv2_nssa_ranges_defaults_idempotent(self) -> None:
+        """not_advertise false and tag 0 match a range that IX shows without them (#175)."""
+        self.execute_show_command.return_value = self.NSSA_RANGES_99
+        variants = (
+            {"not_advertise": False},
+            {"tag": "0"},
+            {"not_advertise": False, "tag": "0"},
+        )
+        for state in ("merged", "replaced", "overridden"):
+            for defaults in variants:
+                with self.subTest(state=state, defaults=defaults):
+                    ranges = [
+                        {"range": "10.97.0.0/16", **defaults},
+                        {"range": "10.98.0.0/16", "not_advertise": True, "tag": "5"},
+                    ]
+                    set_module_args(
+                        {
+                            "config": self._process(nssa_ranges=ranges),
+                            "state": state,
+                        },
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_nssa_ranges_defaults_not_sent(self) -> None:
+        """A new range with not_advertise false and tag 0 is sent without them (#175)."""
+        self.execute_show_command.return_value = ""
+        ranges = [{"range": "10.97.0.0/16", "not_advertise": False, "tag": "0"}]
+        set_module_args(
+            {"config": self._process(nssa_ranges=ranges), "state": "merged"},
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=["ip router ospf 99", "nssa-range 10.97.0.0/16"],
+        )
+
+    def test_ix_ospfv2_nssa_ranges_change_options(self) -> None:
+        """A range is removed and added again when its options change (#175)."""
+        self.execute_show_command.return_value = self.NSSA_RANGES_99
+        cases = (
+            ("merged", {"tag": "7"}, "nssa-range 10.98.0.0/16 not-advertise tag 7"),
+            ("merged", {"not_advertise": False}, "nssa-range 10.98.0.0/16 tag 5"),
+            ("merged", {"tag": "0"}, "nssa-range 10.98.0.0/16 not-advertise"),
+            (
+                "merged",
+                {"not_advertise": False, "tag": "0"},
+                "nssa-range 10.98.0.0/16",
+            ),
+            ("replaced", {"tag": "7"}, "nssa-range 10.98.0.0/16 tag 7"),
+            (
+                "replaced",
+                {"not_advertise": False, "tag": "0"},
+                "nssa-range 10.98.0.0/16",
+            ),
+            ("overridden", {"tag": "0"}, "nssa-range 10.98.0.0/16"),
+        )
+        for state, options, added in cases:
+            with self.subTest(state=state, options=options):
+                ranges = [
+                    {"range": "10.97.0.0/16"},
+                    {"range": "10.98.0.0/16", **options},
+                ]
+                set_module_args(
+                    {"config": self._process(nssa_ranges=ranges), "state": state},
+                )
+                # IX rejects registering a prefix again, so the old range is
+                # removed first (order is checked).
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "ip router ospf 99",
+                        "no nssa-range 10.98.0.0/16 not-advertise tag 5",
+                        added,
+                    ],
+                )
+
+    def test_ix_ospfv2_nssa_ranges_defaults_deleted(self) -> None:
+        """Deleted removes the process when the ranges are given with the defaults."""
+        self.execute_show_command.return_value = self.NSSA_RANGES_99
+        ranges = [{"range": "10.97.0.0/16", "not_advertise": False, "tag": "0"}]
+        set_module_args(
+            {"config": self._process(nssa_ranges=ranges), "state": "deleted"},
+        )
+        self.execute_module(changed=True, commands=["no ip router ospf 99"])
+
     def _process(self, **options: object) -> dict:
         """Return a config with process 99 and the given options."""
         return {"processes": [{"process_id": 99, **options}]}
