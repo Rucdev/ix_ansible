@@ -119,6 +119,13 @@ options:
               - Register adjacent routers on the NBMA(Non-Broadcast Multiple Access) interface.
               - Unicast transmission is performed only when the interface type is NBMA.
               - Valid only when afi = ipv6.
+              - IX keeps one neighbor per I(process_id) and I(router_id). An entry
+                whose I(process_id) and I(router_id) are already configured with
+                another I(address) replaces that neighbor, so the module sends it
+                without removing the old one.
+              - If the list has more than one entry with the same I(process_id) and
+                I(router_id), the module uses only the last one, which is what IX
+                keeps when the lines are entered in that order.
             type: list
             elements: dict
             suboptions:
