@@ -397,7 +397,14 @@ class Ospfv2(ResourceModule):
                 haveing["area_id"] = area_id
                 wanting["area_id"] = area_id
                 if wanting != haveing:
-                    if haveing and self.state in ["overridden", "replaced"]:
+                    # A virtual-link line replaces all the options of the
+                    # virtual-link (IX2215 10.11.17), so removing it first
+                    # is not needed and would tear the link down (#195).
+                    if (
+                        haveing
+                        and _parser != "virtual_links"
+                        and self.state in ["overridden", "replaced"]
+                    ):
                         self.addcmd(haveing, _parser, negate=True)
                     self.addcmd(wanting, _parser, negate=False)
             for haveing in haver.values():
