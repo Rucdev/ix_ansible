@@ -460,6 +460,8 @@ Parameters
                 </td>
                 <td>
                         <div>Virtual link authentication</div>
+                        <div>The values must fit <em>auth_type</em>. <em>auth_type=text</em> needs <em>text_password</em>, and <em>auth_type=message-digest</em> needs <em>message_digest_key_id</em> and <em>message_digest_password</em>. These values cannot be given with another <em>auth_type</em>, with <code>null</code> or without <em>auth_type</em>. The module fails before sending anything when the values do not fit.</div>
+                        <div>IX also takes <code>authentication</code> and <code>authentication message-digest</code> without a key, but the module does not send them. A virtual-link set that way on the device is gathered with only <em>auth_type</em>, and giving that back to the module fails.</div>
                 </td>
             </tr>
                                 <tr>
@@ -505,6 +507,7 @@ Parameters
                 </td>
                 <td>
                         <div>Message digest key id(1~255)</div>
+                        <div>Required with <em>auth_type=message-digest</em>, and can be used only with it.</div>
                 </td>
             </tr>
             <tr>
@@ -525,6 +528,7 @@ Parameters
                 </td>
                 <td>
                         <div>Message digest password</div>
+                        <div>Required with <em>auth_type=message-digest</em>, and can be used only with it.</div>
                 </td>
             </tr>
             <tr>
@@ -545,6 +549,7 @@ Parameters
                 </td>
                 <td>
                         <div>Authentication text password</div>
+                        <div>Required with <em>auth_type=text</em>, and can be used only with it.</div>
                 </td>
             </tr>
 

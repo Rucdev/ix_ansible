@@ -30,13 +30,40 @@ if TYPE_CHECKING:
     from ansible.module_utils.connection import Connection
 
 
+# The rules between options that AnsibleModule checks in an argument spec.
+OPTION_RULES = (
+    "mutually_exclusive",
+    "required_by",
+    "required_if",
+    "required_one_of",
+    "required_together",
+)
+
+
+def spec_without_rules(spec: dict) -> dict:
+    """Return a copy of an argument spec without the rules between options.
+
+    The rules (such as required_if) are about the values that the module can
+    send. The device can have other combinations, such as a virtual-link with
+    "authentication" and no key (#176), and the facts must still read them:
+    validate_config fails the module on a rule that is not met.
+    """
+    stripped = {}
+    for name, option in spec.items():
+        kept = {key: value for key, value in option.items() if key not in OPTION_RULES}
+        if "options" in kept:
+            kept["options"] = spec_without_rules(kept["options"])
+        stripped[name] = kept
+    return stripped
+
+
 class Ospfv2Facts:
     """The ix ospfv2 facts class."""
 
     def __init__(self, module: AnsibleModule) -> None:
         """Keep the module and the argument spec of the resource."""
         self._module = module
-        self.argument_spec = Ospfv2Args.argument_spec
+        self.argument_spec = spec_without_rules(Ospfv2Args.argument_spec)
 
     def get_ospfv2_data(self, connection: Connection) -> str:
         """Return the running config of the device."""

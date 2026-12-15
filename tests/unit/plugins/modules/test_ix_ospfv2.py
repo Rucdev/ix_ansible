@@ -1618,3 +1618,259 @@ class TestIxOspfv2Module(TestIxModule):
             with self.subTest(state=state):
                 set_module_args({"config": self._process(), "state": state})
                 self.execute_module(changed=True, sort=False, commands=commands)
+
+    def _virtual_link(self, **options: object) -> dict:
+        """Return a config with virtual-link 10.255.0.9 in area 1 of process 99."""
+        link = {"address": "10.255.0.9", **options}
+        return self._process(areas=[{"area_id": "1", "virtual_links": [link]}])
+
+    def test_ix_ospfv2_virtual_link_auth_mismatch_fails(self) -> None:
+        """Authentication values that do not fit auth_type fail before sending (#176).
+
+        main dropped the whole virtual-link line without an error when a value
+        that auth_type needs was missing, and dropped a value of another
+        auth_type, such as a text_password with the default auth_type null.
+        """
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+            !
+            """)
+        where = "process 99 area 1 virtual-link 10.255.0.9: authentication"
+        context = (
+            " found in config -> processes -> areas -> virtual_links -> authentication"
+        )
+        cases = {
+            # checked by the argument spec
+            "text without password": (
+                {"auth_type": "text"},
+                "auth_type is text but all of the following are missing: text_password"
+                + context,
+            ),
+            "message-digest without values": (
+                {"auth_type": "message-digest"},
+                "auth_type is message-digest but all of the following are missing: "
+                "message_digest_key_id, message_digest_password" + context,
+            ),
+            "message-digest without password": (
+                {"auth_type": "message-digest", "message_digest_key_id": 3},
+                "auth_type is message-digest but all of the following are missing: "
+                "message_digest_password" + context,
+            ),
+            "message-digest without key id": (
+                {"auth_type": "message-digest", "message_digest_password": "md5pw"},
+                "auth_type is message-digest but all of the following are missing: "
+                "message_digest_key_id" + context,
+            ),
+            "text with message-digest values": (
+                {
+                    "auth_type": "text",
+                    "message_digest_key_id": 3,
+                    "message_digest_password": "md5pw",
+                },
+                "auth_type is text but all of the following are missing: text_password"
+                + context,
+            ),
+            "message-digest with text password": (
+                {"auth_type": "message-digest", "text_password": "pw1"},
+                "auth_type is message-digest but all of the following are missing: "
+                "message_digest_key_id, message_digest_password" + context,
+            ),
+            "text with a message-digest value": (
+                {
+                    "auth_type": "text",
+                    "text_password": "pw1",
+                    "message_digest_key_id": 3,
+                },
+                "parameters are mutually exclusive: text_password|message_digest_key_id"
+                + context,
+            ),
+            "message-digest with text password and its values": (
+                {
+                    "auth_type": "message-digest",
+                    "text_password": "pw1",
+                    "message_digest_key_id": 3,
+                    "message_digest_password": "md5pw",
+                },
+                "parameters are mutually exclusive: "
+                "text_password|message_digest_key_id, "
+                "text_password|message_digest_password" + context,
+            ),
+            # checked by the module: auth_type has the default null
+            "text password without auth_type": (
+                {"text_password": "pw1"},
+                (
+                    f"{where} text_password can be used only with auth_type text "
+                    "(auth_type is null)"
+                ),
+            ),
+            "text password with null": (
+                {"auth_type": "null", "text_password": "pw1"},
+                (
+                    f"{where} text_password can be used only with auth_type text "
+                    "(auth_type is null)"
+                ),
+            ),
+            "message-digest values without auth_type": (
+                {"message_digest_key_id": 3, "message_digest_password": "md5pw"},
+                (
+                    f"{where} message_digest_key_id and message_digest_password can be "
+                    "used only with auth_type message-digest (auth_type is null)"
+                ),
+            ),
+            "message-digest key id with null": (
+                {"auth_type": "null", "message_digest_key_id": 3},
+                (
+                    f"{where} message_digest_key_id can be used only with auth_type "
+                    "message-digest (auth_type is null)"
+                ),
+            ),
+            # checked by the module: required_if counts a null or empty value
+            "text password null": (
+                {"auth_type": "text", "text_password": None},
+                f"{where} with auth_type text needs text_password",
+            ),
+            "text password empty": (
+                {"auth_type": "text", "text_password": ""},
+                f"{where} with auth_type text needs text_password",
+            ),
+            "message-digest password null": (
+                {
+                    "auth_type": "message-digest",
+                    "message_digest_key_id": 3,
+                    "message_digest_password": None,
+                },
+                f"{where} with auth_type message-digest needs message_digest_password",
+            ),
+        }
+        for name, (authentication, msg) in cases.items():
+            for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+                with self.subTest(case=name, state=state):
+                    set_module_args(
+                        {
+                            "config": self._virtual_link(authentication=authentication),
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == msg
+                    assert "commands" not in result
+
+    def test_ix_ospfv2_virtual_link_auth_rendered(self) -> None:
+        """The authentication values that fit together render as before (#176)."""
+        line = (
+            "area 1 virtual-link 10.255.0.9 dead-interval 40 hello-interval 10 "
+            "retransmit-interval 5 transmit-delay 1"
+        )
+        cases = {
+            "text": (
+                {"auth_type": "text", "text_password": "pw1"},
+                f"{line} authentication authentication-key pw1",
+            ),
+            "message-digest": (
+                {
+                    "auth_type": "message-digest",
+                    "message_digest_key_id": 3,
+                    "message_digest_password": "md5pw",
+                },
+                f"{line} authentication message-digest message-digest-key 3 md5pw",
+            ),
+            "null": ({"auth_type": "null"}, line),
+        }
+        for name, (authentication, command) in cases.items():
+            with self.subTest(case=name):
+                set_module_args(
+                    {
+                        "config": self._virtual_link(authentication=authentication),
+                        "state": "rendered",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["rendered"] == ["ip router ospf 99", "area 1", command]
+        with self.subTest(case="no authentication"):
+            set_module_args({"config": self._virtual_link(), "state": "rendered"})
+            result = self.execute_module(changed=False)
+            assert result["rendered"] == ["ip router ospf 99", "area 1", line]
+
+    def test_ix_ospfv2_virtual_link_auth_merged_idempotent(self) -> None:
+        """Merged with the authentication of the device sends nothing (#176)."""
+        cases = {
+            "text": (
+                {"auth_type": "text", "text_password": "pw1"},
+                "authentication authentication-key pw1",
+            ),
+            "message-digest": (
+                {
+                    "auth_type": "message-digest",
+                    "message_digest_key_id": 3,
+                    "message_digest_password": "md5pw",
+                },
+                "authentication message-digest message-digest-key 3 md5pw",
+            ),
+        }
+        for name, (authentication, shown) in cases.items():
+            with self.subTest(case=name):
+                self.execute_show_command.return_value = dedent(f"""\
+                    ip router ospf 99
+                      area 1
+                      area 0
+                      area 1 virtual-link 10.255.0.9 {shown}
+                    !
+                    """)
+                set_module_args(
+                    {
+                        "config": self._virtual_link(authentication=authentication),
+                        "state": "merged",
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_virtual_link_auth_without_key_on_device(self) -> None:
+        """A virtual-link that IX has with authentication and no key is still read (#176).
+
+        IX takes "authentication" and "authentication message-digest" without
+        a key. The module does not send them, but the facts must not fail on
+        them, and merged must still work for other settings.
+        """
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 0
+              area 1 virtual-link 10.255.0.9 authentication
+              area 1 virtual-link 10.255.0.10 authentication message-digest
+            !
+            """)
+        intervals = {
+            "dead_interval": 40,
+            "hello_interval": 10,
+            "retransmit_interval": 5,
+            "transmit_delay": 1,
+        }
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["areas"] == [
+            {
+                "area_id": "1",
+                "virtual_links": [
+                    {
+                        "address": "10.255.0.9",
+                        "authentication": {"auth_type": "text"},
+                        **intervals,
+                    },
+                    {
+                        "address": "10.255.0.10",
+                        "authentication": {"auth_type": "message-digest"},
+                        **intervals,
+                    },
+                ],
+            },
+            {"area_id": "0"},
+        ]
+
+        set_module_args(
+            {"config": self._process(router_id="10.0.0.1"), "state": "merged"},
+        )
+        self.execute_module(
+            changed=True,
+            commands=["ip router ospf 99", "router-id 10.0.0.1"],
+        )
