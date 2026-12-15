@@ -7,6 +7,7 @@
 """Unit tests of the ix_ospfv3 module."""
 
 from textwrap import dedent
+from typing import ClassVar
 from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_ospfv3
@@ -956,3 +957,77 @@ class TestIxOspfv3Module(TestIxModule):
                     },
                 )
                 self.execute_module(changed=False, commands=[])
+
+    # IX2215 (10.11.17) shows a process with all of DEFAULTS like this: it
+    # does not show "area 1 default-cost 1" or a distance line whose three
+    # distances are 110 (#174).
+    DEFAULTS_CONFIG = dedent("""\
+        ipv6 router ospf 99
+          area 1 stub
+          router-id 10.255.0.1
+        !
+        """)
+    DEFAULTS: ClassVar[dict] = {
+        "router_id": "10.255.0.1",
+        "areas": [{"area_id": "1", "stub": {"set": True}, "default_cost": 1}],
+        "distance": {"external": 110, "inter_area": 110, "intra_area": 110},
+    }
+
+    def test_ix_ospfv3_defaults_rendered(self) -> None:
+        """Values equal to the defaults that IX does not show are not rendered (#174)."""
+        set_module_args({"config": self._process(**self.DEFAULTS), "state": "rendered"})
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "ipv6 router ospf 99",
+            "router-id 10.255.0.1",
+            "area 1",
+            "area 1 stub",
+        ]
+
+    def test_ix_ospfv3_defaults_idempotent(self) -> None:
+        """Values equal to the defaults that IX does not show change nothing (#174)."""
+        self.execute_show_command.return_value = self.DEFAULTS_CONFIG
+        distance_omitted = {**self.DEFAULTS, "distance": {}}
+        for name, options in (
+            ("all given", self.DEFAULTS),
+            ("distance given as an empty dict", distance_omitted),
+        ):
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(written=name, state=state):
+                    set_module_args(
+                        {"config": self._process(**options), "state": state},
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    NOT_DEFAULTS_CONFIG = dedent("""\
+        ipv6 router ospf 99
+          area 1 default-cost 5
+          area 1 stub
+          distance external 150
+          router-id 10.255.0.1
+        !
+        """)
+
+    def test_ix_ospfv3_defaults_merged_keeps_device_values(self) -> None:
+        """Merged treats the defaults as not specified and keeps the device values (#174)."""
+        self.execute_show_command.return_value = self.NOT_DEFAULTS_CONFIG
+        set_module_args({"config": self._process(**self.DEFAULTS), "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_defaults_replaced_removes_device_values(self) -> None:
+        """Replaced with the defaults removes the values that are not the defaults (#174)."""
+        self.execute_show_command.return_value = self.NOT_DEFAULTS_CONFIG
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(**self.DEFAULTS), "state": state},
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "ipv6 router ospf 99",
+                        "no distance external 150 inter-area 110 intra-area 110",
+                        "no area 1 default-cost 5",
+                    ],
+                )

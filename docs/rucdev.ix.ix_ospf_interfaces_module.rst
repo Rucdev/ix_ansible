@@ -161,6 +161,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configure the value of dead-interval on the interface.</div>
+                        <div>The default (40) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -178,6 +179,7 @@ Parameters
                 </td>
                 <td>
                         <div>Sets the value of hello-interval on the interface.</div>
+                        <div>The default (10) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -202,6 +204,7 @@ Parameters
                 <td>
                         <div>Configure type of the interface</div>
                         <div>Valid only when afi = ipv4. IX has no OSPFv3 equivalent, so the module fails if this is set under afi = ipv6 or without afi.</div>
+                        <div><code>default</code>, with which IX chooses the type by itself, is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -495,6 +498,7 @@ Parameters
                 </td>
                 <td>
                         <div>Router priority on interface</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -512,6 +516,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configuration of retransmit-interval on the interface</div>
+                        <div>The default (5) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -529,6 +534,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configuration of transmit-delay on the interface</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
 
@@ -606,6 +612,8 @@ Notes
    - Tested against NEC IX version 10.2.39 on IX 2105.
    - Write *name* as the running-config shows it, such as ``GigaEthernet1.0``. The module fails when the type in the name is written in another case, such as ``gigaethernet1.0``.
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so the module sends the configuration on every run, and *state=overridden* removes the configuration of the interface before sending it again.
+   - **Default values are treated as not specified.** IX does not show ``dead-interval 40``, ``hello-interval 10``, ``priority 1``, ``retransmit-interval 5`` or ``transmit-delay 1`` (with ``ip ospf`` or ``ipv6 ospf``), or ``ip ospf network default`` in the running-config, so *dead_interval=40*, *hello_interval=10*, *priority=1*, *retransmit_interval=5*, *transmit_delay=1* and *interface_type=default* are ignored, the same as leaving them out.
+   - With *state=merged*, options that are not specified keep the value currently on the device, so *state=merged* cannot set these options back to their defaults. Use *state=replaced* or *state=overridden* and leave the option out.
 
 
 

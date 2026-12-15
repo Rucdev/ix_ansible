@@ -21,8 +21,9 @@ notes:
     I(interface) and the I(connected) / I(dhcp) / I(ra) flags.
     I(distance), I(metric) and I(tag) are options of that route.
   - B(Default values are treated as not specified.) IX does not show
-    C(distance 1) or C(metric 1) in the running-config, so I(distance=1) and
-    I(metric=1) are ignored, the same as leaving them out.
+    C(distance 1), C(metric 1) or C(tag 0) in the running-config, so
+    I(distance=1), I(metric=1) and I(tag=0) are ignored, the same as leaving
+    them out.
   - With I(state=merged), options that are not specified keep the value
     currently on the device. To set an option back to its default, use
     I(state=replaced) or I(state=overridden) and leave the option out.
@@ -113,7 +114,9 @@ options:
                       - The default (1) is treated as not specified.
                     type: int
                   tag:
-                    description: Tag for this route.
+                    description:
+                      - Tag for this route.
+                      - The default (0) is treated as not specified.
                     type: int
   running_config:
     description:

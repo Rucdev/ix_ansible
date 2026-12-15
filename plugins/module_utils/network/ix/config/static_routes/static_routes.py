@@ -18,8 +18,8 @@ Device behaviour this relies on (verified on IX2215 10.10.29):
 - Re-entering an existing route REPLACES its options (distance/metric/tag),
   so changing options needs no "no" command first.
 - "no ip route <identity>" removes the route regardless of its options.
-- running-config never shows default values (distance 1, metric 1), so they
-  are treated as "not specified" here (see DEFAULT_OPTIONS).
+- running-config never shows default values (distance 1, metric 1, tag 0),
+  so they are treated as "not specified" here (see DEFAULT_OPTIONS).
 """
 
 from __future__ import annotations
@@ -59,7 +59,8 @@ ROUTE_OPTIONS = ("distance", "metric", "tag")
 # same as not specifying it. Without this, "distance: 1" would never be
 # idempotent. To go back to the default, use replaced/overridden (merged keeps
 # the device's current value for options that are not specified).
-DEFAULT_OPTIONS = {"distance": 1, "metric": 1}
+# tag 0 verified on IX2215 10.11.17, for IPv4 and IPv6.
+DEFAULT_OPTIONS = {"distance": 1, "metric": 1, "tag": 0}
 
 
 class StaticRoutes(ResourceModule):
