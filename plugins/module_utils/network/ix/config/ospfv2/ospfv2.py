@@ -74,6 +74,7 @@ class Ospfv2(ResourceModule):
 
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
+        self._validate_nssa_set()
         self._validate_interface_names()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
@@ -83,6 +84,8 @@ class Ospfv2(ResourceModule):
             wantd = dict_merge(haved, wantd)
 
         if self.state != "deleted":
+            # have has the form of the parser already
+            self._normalize_nssa(wantd)
             self._validate_default_cost(wantd)
 
         # if state is deleted, empty out wantd and set haved to wantd
@@ -109,6 +112,26 @@ class Ospfv2(ResourceModule):
                     name,
                     f"process {pid} passive_interfaces",
                 )
+
+    def _validate_nssa_set(self) -> None:
+        """Fail if nssa.set false is given with another nssa option.
+
+        set false means the area is not an NSSA, and any other option makes
+        it one.
+        """
+        for proc in (self.want or {}).get("processes", []):
+            for area in proc.get("areas", []):
+                nssa = area.get("nssa") or {}
+                options = [
+                    key
+                    for key, value in nssa.items()
+                    if key != "set" and value is not False
+                ]
+                if nssa.get("set") is False and options:
+                    self._module.fail_json(
+                        msg=f"process {proc['process_id']} area {area.get('area_id')}: "
+                        f"nssa.set false cannot be given with {', '.join(sorted(options))}",
+                    )
 
     def _processes_by_id(self, config: dict) -> dict:
         """Return the processes of config keyed by process ID, with lists as dicts."""
@@ -269,6 +292,30 @@ class Ospfv2(ResourceModule):
                 proc["nssa_ranges"] = {
                     entry["range"]: entry for entry in proc["nssa_ranges"]
                 }
+
+    @staticmethod
+    def _normalize_nssa(processes: dict) -> None:
+        """Give nssa the form the parser returns for "area N nssa [options]".
+
+        Any nssa option implies an NSSA, and an option set to false is the
+        same as leaving it out. set false means the area is not an NSSA, so
+        nssa is dropped; in merged this happens after want is merged onto
+        have, so the NSSA of the device is removed.
+        """
+        for proc in processes.values():
+            for area in proc.get("areas", {}).values():
+                nssa = area.get("nssa")
+                if not nssa:
+                    continue
+                if nssa.get("set") is False:
+                    del area["nssa"]
+                    continue
+                options = {
+                    key: value
+                    for key, value in nssa.items()
+                    if key != "set" and value is not False
+                }
+                area["nssa"] = {"set": True, **options}
 
     @staticmethod
     def _normalize_stub(area: dict) -> None:

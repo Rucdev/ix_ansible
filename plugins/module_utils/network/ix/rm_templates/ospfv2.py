@@ -52,6 +52,23 @@ def _tmplt_ospf_virtual_link(config_data: dict) -> str:
     return command
 
 
+def _tmplt_ospf_originate_default(config_data: dict) -> str | None:
+    """Return the originate-default line with only the options that have a value."""
+    if "originate_default" not in config_data:
+        return None
+    originate_default = config_data["originate_default"]
+    command = "originate-default"
+    if originate_default.get("always"):
+        command += " always"
+    if "metric" in originate_default:
+        command += " metric {metric}".format(**originate_default)
+    if "metric_type" in originate_default:
+        command += " metric-type {metric_type}".format(**originate_default)
+    if "route_map" in originate_default:
+        command += " route-map {route_map}".format(**originate_default)
+    return command
+
+
 def _tmplt_ospf_area_nssa(config_data: dict) -> str | None:
     if "nssa" in config_data:
         nssa_data = config_data["nssa"]
@@ -150,7 +167,7 @@ class Ospfv2Template(IxNetworkTemplate):
             "getval": re.compile(
                 r"""
                 \s+area\s(?P<area_id>\S+)
-                (\s(?P<nssa>nssa))?
+                \s(?P<nssa>nssa)
                 (\s(?P<no_summary>no-summary))?
                 (\sstability-interval\s(?P<stability_interval>\d+))?
                 (\s(?P<translate>translate))?
@@ -167,6 +184,7 @@ class Ospfv2Template(IxNetworkTemplate):
                             "{{ area_id }}": {
                                 "area_id": "{{ area_id }}",
                                 "nssa": {
+                                    "set": "{{ True if nssa is defined }}",
                                     "no_summary": "{{ True if no_summary is defined }}",
                                     "stability_interval": "{{ stability_interval }}",
                                     "translate": "{{ True if translate is defined }}",
@@ -325,10 +343,14 @@ class Ospfv2Template(IxNetworkTemplate):
             "getval": re.compile(
                 r"""
                 \s+distance
-                (\sexternal\s(?P<external>\S+))?
-                (\sinter-area\s(?P<inter_area>\S+))?
-                (\sintra-area\s(?P<intra_area>\S+))?
-                (\snssa-external\s(?P<nssa_external>\S+))?
+                # in any order: IX omits the values that are 110, and
+                # ix_ospfv3 shows them in another order
+                (?:
+                    \sexternal\s(?P<external>\S+)
+                    |\sinter-area\s(?P<inter_area>\S+)
+                    |\sintra-area\s(?P<intra_area>\S+)
+                    |\snssa-external\s(?P<nssa_external>\S+)
+                )*
                 $""",
                 re.VERBOSE,
             ),
@@ -427,17 +449,18 @@ class Ospfv2Template(IxNetworkTemplate):
             "getval": re.compile(
                 r"""
                 \s+originate-default
-                (\s(?P<always>always))?
-                (\smetric\s(?P<metric>\S+))
-                (\smetric-type\s(?P<metric_type>\d))?
-                (\sroute-map\s(?P<route_map>\S+))?
+                # in any order and each one optional: IX omits the default
+                # values (metric 1, metric-type 2)
+                (?:
+                    \s(?P<always>always)
+                    |\smetric\s(?P<metric>\S+)
+                    |\smetric-type\s(?P<metric_type>\d)
+                    |\sroute-map\s(?P<route_map>\S+)
+                )*
                 $""",
                 re.VERBOSE,
             ),
-            "setval": "originate-default{{ ' always' if originate_default.always is defined and originate_default.always else '' }}"
-            " metric {{ originate_default.metric }}"
-            " metric-type {{ originate_default.metric_type }}"
-            " route-map {{ originate_default.route_map }}",
+            "setval": _tmplt_ospf_originate_default,
             "result": {
                 "processes": {
                     "{{ pid }}": {

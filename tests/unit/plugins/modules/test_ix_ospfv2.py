@@ -17,6 +17,26 @@ from ansible_collections.rucdev.ix.tests.unit.plugins.modules.utils import (
 
 from .ix_module import TestIxModule
 
+# originate-default as IX2215 10.11.18 shows it: without
+# the default values, and always in this order whatever order was sent
+ORIGINATE_DEFAULT_LINES = {
+    "originate-default": {"metric": 1, "metric_type": 2},
+    "originate-default always": {"always": True, "metric": 1, "metric_type": 2},
+    "originate-default metric 5": {"metric": 5, "metric_type": 2},
+    "originate-default metric-type 1": {"metric": 1, "metric_type": 1},
+    "originate-default route-map rm1": {
+        "metric": 1,
+        "metric_type": 2,
+        "route_map": "rm1",
+    },
+    "originate-default always metric 7 metric-type 1 route-map rm1": {
+        "always": True,
+        "metric": 7,
+        "metric_type": 1,
+        "route_map": "rm1",
+    },
+}
+
 
 class TestIxOspfv2Module(TestIxModule):
     """Unit tests of the ix_ospfv2 module."""
@@ -348,6 +368,7 @@ class TestIxOspfv2Module(TestIxModule):
                         {
                             "area_id": "5",
                             "nssa": {
+                                "set": True,
                                 "no_summary": True,
                                 "translate": True,
                                 "stability_interval": 10,
@@ -492,6 +513,314 @@ class TestIxOspfv2Module(TestIxModule):
         ]
         result = self.execute_module(changed=False)
         assert sorted(result["rendered"]) == sorted(commands)
+
+    def test_ix_ospfv2_originate_default_parsed(self) -> None:
+        """Parsed reads originate-default without the default values (#168)."""
+        for line, originate_default in ORIGINATE_DEFAULT_LINES.items():
+            with self.subTest(line=line):
+                set_module_args(
+                    {
+                        "running_config": f"ip router ospf 1\n  {line}\n!\n",
+                        "state": "parsed",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["parsed"]["processes"][0]["originate_default"] == (
+                    originate_default
+                )
+
+    def test_ix_ospfv2_originate_default_idempotent(self) -> None:
+        """Giving the originate-default of the device changes nothing (#168)."""
+        defaults = {"metric": 1, "metric_type": 2}
+        for line, originate_default in ORIGINATE_DEFAULT_LINES.items():
+            self.execute_show_command.return_value = f"ip router ospf 99\n  {line}\n!\n"
+            # as gathered, and with only the values that differ from the defaults
+            without_defaults = {
+                k: v for k, v in originate_default.items() if defaults.get(k) != v
+            } or {"metric": 1}
+            for written in (originate_default, without_defaults):
+                for state in ("merged", "replaced", "overridden"):
+                    with self.subTest(line=line, written=written, state=state):
+                        set_module_args(
+                            {
+                                "config": self._process(originate_default=written),
+                                "state": state,
+                            },
+                        )
+                        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_originate_default_rendered(self) -> None:
+        """Rendered sends originate-default without a route-map (#168)."""
+        written = {
+            "always": (
+                {"always": True},
+                "originate-default always metric 1 metric-type 2",
+            ),
+            "metric": ({"metric": 5}, "originate-default metric 5 metric-type 2"),
+            "route_map": (
+                {"route_map": "rm1"},
+                "originate-default metric 1 metric-type 2 route-map rm1",
+            ),
+        }
+        for name, (originate_default, line) in written.items():
+            with self.subTest(written=name):
+                set_module_args(
+                    {
+                        "config": self._process(originate_default=originate_default),
+                        "state": "rendered",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["rendered"] == ["ip router ospf 99", line]
+
+    def test_ix_ospfv2_originate_default_merged_keeps_options(self) -> None:
+        """Merged keeps the options of originate-default that want does not give (#168)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              originate-default route-map rm1
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(originate_default={"always": True}),
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ip router ospf 99",
+                "originate-default always metric 1 metric-type 2 route-map rm1",
+            ],
+        )
+
+    def test_ix_ospfv2_replaced_removes_originate_default(self) -> None:
+        """Replaced removes an originate-default that IX shows without metric (#168)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              router-id 10.94.0.2
+              originate-default always route-map rm1
+            !
+            """)
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(router_id="10.94.0.2"), "state": state},
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=[
+                        "ip router ospf 99",
+                        "no originate-default always metric 1 metric-type 2 route-map rm1",
+                    ],
+                )
+
+    def test_ix_ospfv2_distance_parsed(self) -> None:
+        """Parsed reads distance in any order, with the values IX omits as 110 (#168)."""
+        lines = {
+            # IX2215 10.11.18 shows these
+            "distance intra-area 100": {"intra_area": 100},
+            "distance intra-area 100 nssa-external 160": {
+                "intra_area": 100,
+                "nssa_external": 160,
+            },
+            "distance external 150 inter-area 120 intra-area 100 nssa-external 160": {
+                "external": 150,
+                "inter_area": 120,
+                "intra_area": 100,
+                "nssa_external": 160,
+            },
+            # the order ix_ospfv3 shows
+            "distance nssa-external 160 intra-area 100 inter-area 120 external 150": {
+                "external": 150,
+                "inter_area": 120,
+                "intra_area": 100,
+                "nssa_external": 160,
+            },
+        }
+        for line, values in lines.items():
+            distance = {
+                "external": 110,
+                "inter_area": 110,
+                "intra_area": 110,
+                "nssa_external": 110,
+                **values,
+            }
+            with self.subTest(line=line):
+                set_module_args(
+                    {
+                        "running_config": f"ip router ospf 1\n  {line}\n!\n",
+                        "state": "parsed",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["parsed"]["processes"][0]["distance"] == distance
+
+                self.execute_show_command.return_value = (
+                    f"ip router ospf 99\n  {line}\n!\n"
+                )
+                for state in ("merged", "replaced"):
+                    with self.subTest(line=line, state=state):
+                        set_module_args(
+                            {
+                                "config": self._process(distance=values),
+                                "state": state,
+                            },
+                        )
+                        self.execute_module(changed=False, commands=[])
+
+    # as IX2215 10.11.18 shows an NSSA without options and one with an option
+    NSSA_CONFIG = dedent("""\
+        ip router ospf 99
+          area 2
+          area 3
+          area 2 nssa
+          area 3 nssa translate
+        !
+        """)
+
+    def test_ix_ospfv2_nssa_gathered(self) -> None:
+        """Gathered reads an NSSA without options as nssa.set (#168)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"]["processes"][0]["areas"] == [
+            {"area_id": "2", "nssa": {"set": True}},
+            {"area_id": "3", "nssa": {"set": True, "translate": True}},
+        ]
+
+    def test_ix_ospfv2_nssa_idempotent(self) -> None:
+        """Giving the NSSA settings of the device changes nothing (#168)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        written = {
+            "as gathered": ({"set": True}, {"set": True, "translate": True}),
+            "other forms": (
+                {"set": True, "no_summary": False},
+                {"translate": True, "no_summary": False},
+            ),
+            # main sent "area 2 nssa" on every run for this form
+            "false option only": ({"translate": False}, {"translate": True}),
+        }
+        for name, (nssa2, nssa3) in written.items():
+            areas = [
+                {"area_id": "2", "nssa": nssa2},
+                {"area_id": "3", "nssa": nssa3},
+            ]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(written=name, state=state):
+                    set_module_args(
+                        {"config": self._process(areas=areas), "state": state},
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_nssa_replaced(self) -> None:
+        """Replaced removes an NSSA without options and drops options (#168).
+
+        "area N nssa" replaces all the options of the NSSA, and "no area N
+        nssa" removes the NSSA whatever options follow (IX2215 10.11.18).
+        """
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        areas = [{"area_id": "2"}, {"area_id": "3", "nssa": {"set": True}}]
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(areas=areas), "state": state},
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=["ip router ospf 99", "no area 2 nssa", "area 3 nssa"],
+                )
+
+    def test_ix_ospfv2_nssa_set_merged(self) -> None:
+        """Merged with nssa.set makes an area an NSSA without options (#168)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 2
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    areas=[{"area_id": "2", "nssa": {"set": True}}],
+                ),
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["ip router ospf 99", "area 2 nssa"],
+        )
+
+    def test_ix_ospfv2_nssa_set_false(self) -> None:
+        """nssa.set false removes the NSSA, also in merged (#168, as #173 expects for stub)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        areas = [
+            {"area_id": "2", "nssa": {"set": False}},
+            # the options of the device are merged in, but set false wins
+            {"area_id": "3", "nssa": {"set": False, "no_summary": False}},
+        ]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {"config": self._process(areas=areas), "state": state},
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "ip router ospf 99",
+                        "no area 2 nssa",
+                        "no area 3 nssa translate",
+                    ],
+                )
+
+    def test_ix_ospfv2_nssa_set_false_not_nssa(self) -> None:
+        """nssa.set false on an area that is not an NSSA sends nothing (#168)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 2
+            !
+            """)
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(
+                            areas=[{"area_id": "2", "nssa": {"set": False}}],
+                        ),
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_nssa_set_false_with_option_fails(self) -> None:
+        """nssa.set false with another nssa option fails before sending (#168)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(
+                            areas=[
+                                {
+                                    "area_id": "2",
+                                    "nssa": {
+                                        "set": False,
+                                        "translate": True,
+                                        "default_metric": 5,
+                                    },
+                                },
+                            ],
+                        ),
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "process 99 area 2: nssa.set false cannot be given with "
+                    "default_metric, translate"
+                )
 
     NSSA_RANGES_CONFIG = dedent("""\
         ip router ospf 1

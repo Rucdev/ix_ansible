@@ -211,6 +211,31 @@ Parameters
                     <td class="elbow-placeholder"></td>
                 <td colspan="2">
                     <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>set</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">boolean</span>
+                    </div>
+                </td>
+                <td>
+                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
+                                    <li>no</li>
+                                    <li>yes</li>
+                        </ul>
+                </td>
+                <td>
+                        <div>Configure the area as an NSSA (<code>area &lt;area_id&gt; nssa</code>), with no other option.</div>
+                        <div>Any other option of <em>nssa</em> also configures it, so this is needed only for an NSSA without options. The device shows such an NSSA as <code>area &lt;area_id&gt; nssa</code>, which the module returns as <em>set=true</em>.</div>
+                        <div><code>false</code> means that the area is not an NSSA. The module removes the NSSA (<code>no area &lt;area_id&gt; nssa</code>) if the area is one, also with <em>state=merged</em>. It cannot be given with another option of <em>nssa</em>.</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
                     <b>stability_interval</b>
                     <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
                     <div style="font-size: small">

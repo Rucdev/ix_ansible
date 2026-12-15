@@ -44,6 +44,7 @@ class Ospfv2Args:
                                 "nssa": {
                                     "type": "dict",
                                     "options": {
+                                        "set": {"type": "bool"},
                                         "no_summary": {"type": "bool"},
                                         "translate": {"type": "bool"},
                                         "stability_interval": {"type": "int"},
