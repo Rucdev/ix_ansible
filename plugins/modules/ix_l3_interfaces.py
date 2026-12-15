@@ -139,9 +139,18 @@ options:
               - IX rejects an address while the interface has the same address with another anycast.
                 I(state=replaced) and I(state=overridden) remove the address and set it again.
                 With I(state=merged), which removes nothing, the task fails.
+              - The module fails when an address has both I(anycast=true) and I(eui=true), as IX does not
+                keep eui-64 on an anycast address.
             type: bool
           eui:
-            description: Use eui-64 interface identifier
+            description:
+              - Use eui-64 interface identifier
+              - IX rejects an address while the interface has the same address with another eui.
+                I(state=replaced) and I(state=overridden) remove the address and set it again.
+                With I(state=merged), which removes nothing, the task fails.
+              - The module fails when an address has both I(anycast=true) and I(eui=true). IX takes
+                C(ipv6 address ... anycast eui-64) but keeps only anycast, so the address would be sent
+                again on every run.
             type: bool
   running_config:
     description:

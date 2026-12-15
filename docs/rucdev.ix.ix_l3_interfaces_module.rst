@@ -223,6 +223,7 @@ Parameters
                 <td>
                         <div>Configure as an anycast</div>
                         <div>IX rejects an address while the interface has the same address with another anycast. <em>state=replaced</em> and <em>state=overridden</em> remove the address and set it again. With <em>state=merged</em>, which removes nothing, the task fails.</div>
+                        <div>The module fails when an address has both <em>anycast=true</em> and <em>eui=true</em>, as IX does not keep eui-64 on an anycast address.</div>
                 </td>
             </tr>
             <tr>
@@ -307,6 +308,8 @@ Parameters
                 </td>
                 <td>
                         <div>Use eui-64 interface identifier</div>
+                        <div>IX rejects an address while the interface has the same address with another eui. <em>state=replaced</em> and <em>state=overridden</em> remove the address and set it again. With <em>state=merged</em>, which removes nothing, the task fails.</div>
+                        <div>The module fails when an address has both <em>anycast=true</em> and <em>eui=true</em>. IX takes <code>ipv6 address ... anycast eui-64</code> but keeps only anycast, so the address would be sent again on every run.</div>
                 </td>
             </tr>
 

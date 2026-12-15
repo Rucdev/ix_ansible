@@ -75,6 +75,7 @@ class L3Interfaces(ResourceModule):
         self.validate_names(wantd)
         self.validate_entries(wantd)
         self.validate_autoconfig(wantd)
+        self.validate_anycast_eui(wantd)
         self.validate_mtu(wantd)
         self.validate_primaries(wantd)
         for each in wantd, haved:
@@ -119,7 +120,7 @@ class L3Interfaces(ResourceModule):
         for afi in ("ipv4", "ipv6"):
             wacls = want.pop(afi, {})
             hacls = have.pop(afi, {})
-            changed = self._ipv6_anycast_changes(wacls, hacls) if afi == "ipv6" else {}
+            changed = self._ipv6_form_changes(wacls, hacls) if afi == "ipv6" else {}
             begin = len(self.commands)
             self._compare_primaries(afi, wacls, hacls)
             self._compare_secondaries(afi, wacls, hacls)
@@ -177,23 +178,27 @@ class L3Interfaces(ResourceModule):
         order = sorted(removals, key=lambda k: not removals[k].get("secondary"))
         return {k: removals[k] for k in order}
 
-    def _ipv6_anycast_changes(self, wacls: dict, hacls: dict) -> dict:
-        """Take out of hacls the IPv6 addresses that want has with anycast changed.
+    def _ipv6_form_changes(self, wacls: dict, hacls: dict) -> dict:
+        """Take out of hacls the IPv6 addresses that want has with anycast or eui changed.
 
         The comparison of an address looks at the address alone, so want's
         line is sent only when the address is taken out of hacls. IX rejects
         the line while the interface still has the address ("% ... is assigned
         to ..."), and "no ipv6 address" removes it only with the same anycast
-        (verified on IX2215 10.11.18). So the old line is returned to be
-        removed first, except in merged, which removes nothing and leaves the
-        rejection to IX.
+        (verified on IX2215 10.11.18) and the same eui-64 (without eui-64, IX
+        takes the line and removes nothing; IX2215 10.11.17). So the old line
+        is returned to be removed first, except in merged, which removes
+        nothing and leaves the rejection to IX.
         """
         keys = [
             key
             for key, entry in hacls.items()
             if key in wacls
             and entry.get("address")
-            and bool(wacls[key].get("anycast")) != bool(entry.get("anycast"))
+            and any(
+                bool(wacls[key].get(option)) != bool(entry.get(option))
+                for option in ("anycast", "eui")
+            )
         ]
         changed = {key: hacls.pop(key) for key in keys}
         return {} if self.state == "merged" else changed
@@ -365,6 +370,22 @@ class L3Interfaces(ResourceModule):
                     self._module.fail_json(
                         msg=f"ipv6 autoconfig of {name} has enable: false with default: true; "
                         "remove default to remove autoconfig, or set enable: true",
+                    )
+
+    def validate_anycast_eui(self, wantd: dict) -> None:
+        """Fail the module if an IPv6 address in wantd has both anycast and eui.
+
+        IX takes "ipv6 address A anycast eui-64" but shows it as "ipv6 address
+        A anycast" (IX2215 10.11.17), so the address would never match the
+        device, and every run would send it again.
+        """
+        for name, want in wantd.items():
+            for entry in want.get("ipv6", []):
+                if entry.get("anycast") and entry.get("eui"):
+                    self._module.fail_json(
+                        msg=f"ipv6 address {entry.get('address')} of {name} has anycast: true "
+                        "with eui: true; IX does not keep eui-64 on an anycast address, "
+                        "set only one of them",
                     )
 
     def validate_mtu(self, wantd: dict) -> None:

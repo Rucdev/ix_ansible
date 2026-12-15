@@ -472,6 +472,155 @@ class TestIxL3InterfacesModule(TestIxModule):
                 )
                 self.execute_module(changed=False, commands=[])
 
+    def test_ix_l3_interfaces_ipv6_eui_change(self) -> None:
+        """A change of eui removes the address and sets it again (#178).
+
+        IX rejects the address while the interface has it, and "no ipv6
+        address" without eui-64 removes nothing (verified on IX2215 10.11.17).
+        Merged removes nothing, so it sends the line for IX to reject.
+        """
+        plain = "interface GigaEthernet2.0\n  ipv6 address 2001:db8:88::1/64\n!\n"
+        eui = "interface GigaEthernet2.0\n  ipv6 address 2001:db8:88::1/64 eui-64\n!\n"
+        anycast = (
+            "interface GigaEthernet2.0\n  ipv6 address 2001:db8:88::1/64 anycast\n!\n"
+        )
+        for running_config, entry, state, commands in (
+            (
+                eui,
+                {"address": "2001:db8:88::1/64"},
+                "replaced",
+                [
+                    "interface GigaEthernet2.0",
+                    "no ipv6 address 2001:db8:88::1/64 eui-64",
+                    "ipv6 address 2001:db8:88::1/64",
+                ],
+            ),
+            (
+                eui,
+                {"address": "2001:db8:88::1/64", "eui": False},
+                "overridden",
+                [
+                    "interface GigaEthernet2.0",
+                    "no ipv6 address 2001:db8:88::1/64 eui-64",
+                    "ipv6 address 2001:db8:88::1/64",
+                ],
+            ),
+            (
+                plain,
+                {"address": "2001:db8:88::1/64", "eui": True},
+                "replaced",
+                [
+                    "interface GigaEthernet2.0",
+                    "no ipv6 address 2001:db8:88::1/64",
+                    "ipv6 address 2001:db8:88::1/64 eui-64",
+                ],
+            ),
+            # anycast and eui changed together
+            (
+                anycast,
+                {"address": "2001:db8:88::1/64", "eui": True},
+                "replaced",
+                [
+                    "interface GigaEthernet2.0",
+                    "no ipv6 address 2001:db8:88::1/64 anycast",
+                    "ipv6 address 2001:db8:88::1/64 eui-64",
+                ],
+            ),
+            (
+                eui,
+                {"address": "2001:db8:88::1/64", "eui": False},
+                "merged",
+                ["interface GigaEthernet2.0", "ipv6 address 2001:db8:88::1/64"],
+            ),
+            (
+                plain,
+                {"address": "2001:db8:88::1/64", "eui": True},
+                "merged",
+                ["interface GigaEthernet2.0", "ipv6 address 2001:db8:88::1/64 eui-64"],
+            ),
+        ):
+            with self.subTest(running_config=running_config, entry=entry, state=state):
+                self.execute_show_command.return_value = running_config
+                set_module_args(
+                    {
+                        "config": [{"name": "GigaEthernet2.0", "ipv6": [entry]}],
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=True, commands=commands, sort=False)
+        # eui false is the same as no eui, and merged keeps the eui of the
+        # device when want leaves it out
+        for running_config, entry, state in (
+            (eui, {"address": "2001:db8:88::1/64", "eui": True}, "replaced"),
+            (eui, {"address": "2001:db8:88::1/64", "eui": True}, "overridden"),
+            (eui, {"address": "2001:db8:88::1/64", "eui": True}, "merged"),
+            (eui, {"address": "2001:db8:88::1/64"}, "merged"),
+            (plain, {"address": "2001:db8:88::1/64", "eui": False}, "replaced"),
+            (plain, {"address": "2001:db8:88::1/64", "eui": False}, "merged"),
+        ):
+            with self.subTest(running_config=running_config, entry=entry, state=state):
+                self.execute_show_command.return_value = running_config
+                set_module_args(
+                    {
+                        "config": [{"name": "GigaEthernet2.0", "ipv6": [entry]}],
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_ipv6_eui_deleted(self) -> None:
+        """Deleted removes an eui-64 address with eui-64, the only form IX takes."""
+        self.execute_show_command.return_value = (
+            "interface GigaEthernet2.0\n  ipv6 address 2001:db8:88::1/64 eui-64\n!\n"
+        )
+        set_module_args(
+            {"config": [{"name": "GigaEthernet2.0"}], "state": "deleted"},
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "interface GigaEthernet2.0",
+                "no ipv6 address 2001:db8:88::1/64 eui-64",
+            ],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_ipv6_anycast_with_eui(self) -> None:
+        """Anycast true with eui true fails in every state before anything is sent.
+
+        IX takes "ipv6 address A anycast eui-64" but keeps only anycast
+        (IX2215 10.11.17), so the address would never match the device.
+        """
+        self.execute_show_command.return_value = (
+            "interface GigaEthernet2.0\n  ipv6 address 2001:db8:88::1/64 anycast\n!\n"
+        )
+        for state in STATES:
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet2.0",
+                                "ipv6": [
+                                    {
+                                        "address": "2001:db8:88::1/64",
+                                        "anycast": True,
+                                        "eui": True,
+                                    },
+                                ],
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "ipv6 address 2001:db8:88::1/64 of GigaEthernet2.0 has anycast: true"
+                    " with eui: true; IX does not keep eui-64 on an anycast address,"
+                    " set only one of them"
+                )
+                assert "commands" not in result
+
     def test_ix_l3_interfaces_merged_invalid_address(self) -> None:
         """Merged rejects an invalid address before it sends any command."""
         self.execute_show_command.return_value = RUNNING_CONFIG
