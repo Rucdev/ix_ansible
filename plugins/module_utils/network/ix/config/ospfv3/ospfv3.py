@@ -71,6 +71,8 @@ class Ospfv3(ResourceModule):
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
         self._validate_interface_names()
+        if self.state != "deleted":
+            self._validate_stub()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
 
@@ -108,6 +110,22 @@ class Ospfv3(ResourceModule):
                         self._module,
                         entry["interface"],
                         f"process {pid} network interface",
+                    )
+
+    def _validate_stub(self) -> None:
+        """Fail if stub has set false and no_summary true.
+
+        no_summary true makes the area a stub area ("area N stub
+        no-summary"), and set false makes it a normal area.
+        """
+        for proc in (self.want or {}).get("processes", []):
+            for area in proc.get("areas", []):
+                stub = area.get("stub") or {}
+                if stub.get("set") is False and stub.get("no_summary"):
+                    self._module.fail_json(
+                        msg=f"process {proc.get('process_id')} area {area.get('area_id')}: "
+                        "stub.no_summary true makes the area a stub area, so it cannot be "
+                        "used with stub.set false",
                     )
 
     def _processes_by_id(self, config: dict) -> dict:
@@ -191,17 +209,36 @@ class Ospfv3(ResourceModule):
                 self.addcmd(entry, "area_id", negate=True)
 
     def _area_compare(self, want: dict, have: dict) -> None:
-        parsers = [
-            "area_id",
-            "stub",
-            "default_cost",
-        ]
-        self.compare(parsers=parsers, want=want, have=have)
+        self.compare(parsers=["area_id"], want=want, have=have)
+        self._stub_compare(want, have)
+        self.compare(parsers=["default_cost"], want=want, have=have)
         self._area_complex_compare(
             want,
             have,
             want.get("area_id") or have.get("area_id"),
         )
+
+    def _stub_compare(self, want: dict, have: dict) -> None:
+        """Add the command that changes the stub setting of have into want.
+
+        For OSPFv3, IX keeps the no-summary of a stub area that is set again
+        with "area N stub", and "no area N stub no-summary" removes only the
+        no-summary. "no area N stub" removes the whole stub setting, with
+        no-summary. want has no stub, or stub set false, for a normal area.
+        """
+        wstub = want.get("stub") or {}
+        hstub = have.get("stub") or {}
+        if wstub.get("set"):
+            if hstub.get("no_summary") and not wstub.get("no_summary"):
+                self.addcmd(have, "stub", negate=True)
+            elif wstub != hstub:
+                self.addcmd(want, "stub", negate=False)
+        elif hstub:
+            self.addcmd(
+                {"area_id": have["area_id"], "stub": {"set": True}},
+                "stub",
+                negate=True,
+            )
 
     def _area_complex_compare(
         self,
@@ -250,12 +287,16 @@ class Ospfv3(ResourceModule):
         """Give stub the form the parser returns for "area N stub [no-summary]".
 
         no_summary implies a stub area ("area N stub no-summary"), and
-        no_summary false is the same as leaving it out.
+        no_summary false is the same as leaving it out. set false (a normal
+        area) is kept as it is, so that merged does not take the stub
+        setting of the device.
         """
         stub = area.get("stub")
-        if not stub:
+        if stub is None:
             return
         if stub.get("no_summary"):
             area["stub"] = {"set": True, "no_summary": True}
-        elif stub.get("set"):
-            area["stub"] = {"set": True}
+        elif stub.get("set") is not None:
+            area["stub"] = {"set": stub["set"]}
+        else:
+            del area["stub"]
