@@ -1357,7 +1357,7 @@ Parameters
                 </td>
                 <td>
                         <div>Redistribute the protocol without options. It is needed only when no other option is given.</div>
-                        <div><code>false</code> fails the module; remove the entry instead.</div>
+                        <div><code>false</code> means that the protocol is not redistributed. The module removes the line (<code>no redistribute connected</code>) if the device has one, also with <em>state=merged</em>. It cannot be given with another option of <em>connected</em>.</div>
                 </td>
             </tr>
             <tr>
@@ -1482,7 +1482,7 @@ Parameters
                 </td>
                 <td>
                         <div>Redistribute the protocol without options. It is needed only when no other option is given.</div>
-                        <div><code>false</code> fails the module; remove the entry instead.</div>
+                        <div><code>false</code> means that the protocol is not redistributed. The module removes the line (<code>no redistribute rip</code>) if the device has one, also with <em>state=merged</em>. It cannot be given with another option of <em>rip</em>.</div>
                 </td>
             </tr>
             <tr>
@@ -1607,7 +1607,7 @@ Parameters
                 </td>
                 <td>
                         <div>Redistribute the protocol without options. It is needed only when no other option is given.</div>
-                        <div><code>false</code> fails the module; remove the entry instead.</div>
+                        <div><code>false</code> means that the protocol is not redistributed. The module removes the line (<code>no redistribute static</code>) if the device has one, also with <em>state=merged</em>. It cannot be given with another option of <em>static</em>.</div>
                 </td>
             </tr>
             <tr>
