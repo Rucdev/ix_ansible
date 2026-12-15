@@ -66,6 +66,10 @@ options:
         - Interface description.
         - It must not start with a space. IX removes the leading spaces, so the
           running-config would never match it. Trailing spaces are kept.
+        - It must have only ASCII characters, as the Command Reference Manual
+          says for all commands. IX takes other characters, such as Japanese
+          ones, without an error but stores them garbled, so the running-config
+          would never match it. The module fails for such a description.
         type: str
       enabled:
         description:

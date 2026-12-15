@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import string
+
 from textwrap import dedent
 from unittest.mock import patch
 
@@ -126,6 +128,59 @@ class TestIxInterfacesModule(TestIxModule):
                         "description of GigaEthernet2.0 starts with a space, "
                         "which IX removes; remove the leading spaces"
                     )
+
+    def test_ix_interfaces_description_non_ascii_fails(self) -> None:
+        """A description with a non-ASCII character is rejected in every state that takes config.
+
+        IX clears the top bit of each byte, so the module would send it on every run (#179).
+        """
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            for description in ("日本語", "uplink 東京", "café", "a\u00a0b"):
+                with self.subTest(state=state, description=description):
+                    set_module_args(
+                        {
+                            "config": [
+                                {"name": "GigaEthernet2.0", "enabled": False},
+                                {
+                                    "name": "GigaEthernet1.0",
+                                    "description": description,
+                                },
+                            ],
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        "description of GigaEthernet1.0 has a non-ASCII character, "
+                        "which IX does not store as written; use only ASCII characters"
+                    )
+
+    def test_ix_interfaces_description_ascii_symbols(self) -> None:
+        """A description with ASCII symbols passes the check and is sent as written.
+
+        The CRM does not allow " and ? in a command, so they are left out.
+        """
+        description = "Az09 " + "".join(
+            char for char in string.punctuation if char not in '"?'
+        )
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2.0",
+                        "description": description,
+                        "enabled": False,
+                    },
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "interface GigaEthernet2.0",
+            f"description {description}",
+            "shutdown",
+        ]
 
     def test_ix_interfaces_interface_name_case_fails(self) -> None:
         """A name whose type is not written as IX shows it is rejected in every state that takes config.
