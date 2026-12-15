@@ -122,15 +122,7 @@ class Interfaces(ResourceModule):
         """Add the commands that change have into want, using the parsers."""
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
-        if want.get("enabled") != have.get("enabled"):
-            if want.get("enabled"):
-                self.addcmd(want, "enabled", negate=True)
-            elif want:
-                self.addcmd(want, "enabled", negate=False)
-            elif have.get("enabled"):
-                # handles deleted as want be blank and only
-                # negates if no shutdown
-                self.addcmd(have, "enabled", negate=False)
+        self._compare_enabled(want, have)
         if want.get("mode") != have.get("mode"):
             if want.get("mode") == "layer3":
                 self.addcmd(want, "mode", negate=True)
@@ -144,6 +136,31 @@ class Interfaces(ResourceModule):
                 begin,
                 self._tmplt.render(want or have, "interface", negate=False),
             )
+
+    def _compare_enabled(self, want: dict, have: dict) -> None:
+        """Add shutdown or no shutdown if enabled differs.
+
+        Loopback and Null show neither "shutdown" nor "no shutdown" and reject
+        both (IX2215 10.11.18), and the facts leave enabled out for any
+        interface that shows neither. For such an interface, enabled true
+        (given or the default) sends nothing and false sends shutdown, so IX's
+        rejection fails the task; deleted and overridden send nothing, as have
+        has no enabled. An interface that the running-config does not show
+        yet is compared as before: IX creates a Tunnel or a sub-interface shut
+        down.
+        """
+        if want and have and "enabled" not in have:
+            if want.get("enabled") is False:
+                self.addcmd(want, "enabled", negate=False)
+        elif want.get("enabled") != have.get("enabled"):
+            if want.get("enabled"):
+                self.addcmd(want, "enabled", negate=True)
+            elif want:
+                self.addcmd(want, "enabled", negate=False)
+            elif have.get("enabled"):
+                # handles deleted as want be blank and only
+                # negates if no shutdown
+                self.addcmd(have, "enabled", negate=False)
 
     def purge(self, have: dict) -> None:
         """Handle operation for purged state."""

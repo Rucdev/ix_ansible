@@ -77,9 +77,19 @@ options:
         - Set the value to C(true) to administratively enable the interface or C(false)
           to disable it.
         - I(state=deleted), and I(state=overridden) for the interfaces that are not in
-          I(config), shut the interface down (C(shutdown)), as M(cisco.ios.ios_interfaces)
-          does. Give the interface that you reach the device through in I(config) of
-          I(state=overridden).
+          I(config), shut the interface down (C(shutdown)) if the running-config shows
+          C(no shutdown) for it, as M(cisco.ios.ios_interfaces) does. Give the interface
+          that you reach the device through in I(config) of I(state=overridden).
+        - Some interfaces, such as Loopback and Null, show neither C(shutdown) nor
+          C(no shutdown) in the running-config, and IX rejects both for them. For such
+          an interface, C(true) (also the default) sends nothing, and C(false) sends
+          C(shutdown), so IX's rejection fails the task. The module does not return
+          I(enabled) for such an interface, for example with I(state=gathered).
+        - This applies only to an interface that the running-config already shows. When
+          the task creates a Loopback, the module sends C(no shutdown) for C(true), as
+          for any new interface, and IX rejects it. The first run of I(state=merged),
+          I(state=replaced) or I(state=overridden) therefore fails after IX has created
+          the interface, and the next run succeeds.
         type: bool
         default: true
   running_config:
@@ -163,8 +173,10 @@ EXAMPLES = """
 # Using overridden
 
 # overridden removes the description of every interface that is not in config
-# and shuts it down. Give the interface that you reach the device through
-# (here GigaEthernet0.0), or the task shuts it down.
+# and shuts it down if it shows "no shutdown". Give the interface that you reach
+# the device through (here GigaEthernet0.0), or the task shuts it down.
+# Loopback0.0 shows neither "shutdown" nor "no shutdown", so it only loses its
+# description.
 
 # Before state:
 # -------------
@@ -180,6 +192,10 @@ EXAMPLES = """
 # interface GigaEthernet2.0
 #   no ip address
 #   shutdown
+# !
+# interface Loopback0.0
+#   description Router ID
+#   ip address 10.255.0.1/32
 
 - name: Override the configuration of every interface
   rucdev.ix.ix_interfaces:
@@ -194,6 +210,8 @@ EXAMPLES = """
 # - interface GigaEthernet1.0
 # - no description Uplink
 # - shutdown
+# - interface Loopback0.0
+# - no description Router ID
 # - interface GigaEthernet2.0
 # - description Configured by Ansible
 # - no shutdown
@@ -232,18 +250,22 @@ EXAMPLES = """
 #   description Configured by Ansible
 #   no ip address
 #   shutdown
+# !
+# interface Loopback0.0
+#   no ip address
 
 - name: Gather the configuration of the interfaces
   rucdev.ix.ix_interfaces:
     state: gathered
 
-# Task Output:
+# Task Output (Loopback0.0 shows neither "shutdown" nor "no shutdown"):
 # gathered:
 #   - name: GigaEthernet0.0
 #     enabled: true
 #   - name: GigaEthernet2.0
 #     description: Configured by Ansible
 #     enabled: false
+#   - name: Loopback0.0
 
 # Using rendered
 
