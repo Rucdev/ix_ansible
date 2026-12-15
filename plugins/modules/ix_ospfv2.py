@@ -269,10 +269,18 @@ options:
                 description: The range of aggregated route
                 type: str
               not_advertise:
-                description: Whether to distribute aggregated route
+                description:
+                  - Whether to distribute aggregated route
+                  - The default (C(false)) is the same as leaving it out. IX does
+                    not show it. With I(state=merged), leaving it out keeps the
+                    current value, and C(false) removes C(not-advertise).
                 type: bool
               tag:
-                description: The tag to attach to aggregated route
+                description:
+                  - The tag to attach to aggregated route
+                  - The default (C(0)) is the same as leaving it out. IX does not
+                    show C(tag 0). With I(state=merged), leaving it out keeps the
+                    current tag, and C(0) removes it.
                 type: str
           originate_default:
             description: Setting of configure the default route

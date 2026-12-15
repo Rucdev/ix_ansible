@@ -936,6 +936,7 @@ Parameters
                 </td>
                 <td>
                         <div>Whether to distribute aggregated route</div>
+                        <div>The default (<code>false</code>) is the same as leaving it out. IX does not show it. With <em>state=merged</em>, leaving it out keeps the current value, and <code>false</code> removes <code>not-advertise</code>.</div>
                 </td>
             </tr>
             <tr>
@@ -972,6 +973,7 @@ Parameters
                 </td>
                 <td>
                         <div>The tag to attach to aggregated route</div>
+                        <div>The default (<code>0</code>) is the same as leaving it out. IX does not show <code>tag 0</code>. With <em>state=merged</em>, leaving it out keeps the current tag, and <code>0</code> removes it.</div>
                 </td>
             </tr>
 
