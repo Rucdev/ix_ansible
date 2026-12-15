@@ -1328,6 +1328,155 @@ class TestIxOspfv2Module(TestIxModule):
         assert "auth_type" in result["msg"]
         assert "null" in result["msg"]
 
+    # the authentication of a virtual-link as IX2215 10.11.18 shows it, the
+    # last two without a key
+    VIRTUAL_LINK_AUTH = (
+        "authentication authentication-key pw1",
+        "authentication message-digest message-digest-key 3 md5pw",
+        "authentication",
+        "authentication message-digest",
+    )
+
+    VIRTUAL_LINK_COMMAND = (
+        "area 3 virtual-link 10.94.0.5 dead-interval 40 hello-interval 10"
+        " retransmit-interval 5 transmit-delay 1"
+    )
+
+    def _virtual_link_auth_config(self, auth: str) -> str:
+        line = "area 3 virtual-link 10.94.0.5"
+        return self.VIRTUAL_LINK_CONFIG.replace(line, f"{line} {auth}")
+
+    def test_ix_ospfv2_virtual_link_auth_gathered(self) -> None:
+        """Gathered returns the authentication of the device without set (#170)."""
+        self.execute_show_command.return_value = self._virtual_link_auth_config(
+            "authentication authentication-key pw1",
+        )
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        areas = result["gathered"]["processes"][0]["areas"]
+        assert areas[0]["virtual_links"][0]["authentication"] == {
+            "auth_type": "text",
+            "text_password": "pw1",
+        }
+
+    def test_ix_ospfv2_virtual_link_auth_set_false(self) -> None:
+        """authentication.set false sends the virtual-link without it, also in merged (#170)."""
+        for auth in self.VIRTUAL_LINK_AUTH:
+            self.execute_show_command.return_value = self._virtual_link_auth_config(
+                auth,
+            )
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(auth=auth, state=state):
+                    set_module_args(
+                        {
+                            "config": self._virtual_link_process(
+                                authentication={"set": False},
+                            ),
+                            "state": state,
+                        },
+                    )
+                    commands = self.execute_module(changed=True)["commands"]
+                    if state != "merged":
+                        # replaced and overridden can remove the virtual-link
+                        # before the new line (#195)
+                        commands = [
+                            command
+                            for command in commands
+                            if not command.startswith("no area 3 virtual-link ")
+                        ]
+                    assert commands == ["ip router ospf 99", self.VIRTUAL_LINK_COMMAND]
+
+    def test_ix_ospfv2_virtual_link_auth_set_false_without_auth(self) -> None:
+        """authentication.set false sends nothing when the device has none (#170)."""
+        self.execute_show_command.return_value = self.VIRTUAL_LINK_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._virtual_link_process(
+                            authentication={"set": False},
+                        ),
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_virtual_link_auth_set_true(self) -> None:
+        """authentication.set true with auth_type is the same as without set (#170)."""
+        config = self._virtual_link_process(
+            authentication={"set": True, "auth_type": "text", "text_password": "pw1"},
+        )
+        auth = "authentication authentication-key pw1"
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                self.execute_show_command.return_value = self._virtual_link_auth_config(
+                    auth,
+                )
+                set_module_args({"config": config, "state": state})
+                self.execute_module(changed=False, commands=[])
+        self.execute_show_command.return_value = self.VIRTUAL_LINK_CONFIG
+        set_module_args({"config": config, "state": "merged"})
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=["ip router ospf 99", f"{self.VIRTUAL_LINK_COMMAND} {auth}"],
+        )
+
+    def test_ix_ospfv2_virtual_link_auth_set_rendered(self) -> None:
+        """Rendered gives no authentication for authentication.set false (#170)."""
+        set_module_args(
+            {
+                "config": self._virtual_link_process(authentication={"set": False}),
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"][-1] == self.VIRTUAL_LINK_COMMAND
+
+    def test_ix_ospfv2_virtual_link_auth_set_fails(self) -> None:
+        """Set that does not fit the other options fails before sending (#170)."""
+        self.execute_show_command.return_value = self._virtual_link_auth_config(
+            "authentication authentication-key pw1",
+        )
+        text = {"auth_type": "text", "text_password": "pw1"}
+        digest = {"message_digest_key_id": 3, "message_digest_password": "md5pw"}
+        cases = [
+            (
+                {"set": False, **text},
+                "set false cannot be given with auth_type, text_password",
+            ),
+            (
+                {"set": False, "auth_type": "message-digest", **digest},
+                f"set false cannot be given with auth_type, {', '.join(digest)}",
+            ),
+            (
+                {"set": False, "text_password": "pw1"},
+                "set false cannot be given with text_password",
+            ),
+            (
+                {"set": False, **digest},
+                f"set false cannot be given with {', '.join(digest)}",
+            ),
+            ({"set": True}, "set true needs auth_type"),
+            ({"set": True, "text_password": "pw1"}, "set true needs auth_type"),
+        ]
+        for authentication, message in cases:
+            for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+                with self.subTest(authentication=authentication, state=state):
+                    set_module_args(
+                        {
+                            "config": self._virtual_link_process(
+                                authentication=authentication,
+                            ),
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        "process 99 area 3 virtual-link 10.94.0.5: "
+                        f"authentication.{message}"
+                    )
+
     def test_ix_ospfv2_replaced_removes_virtual_link_first(self) -> None:
         """Replaced removes the virtual-links before "no area 0" (#170).
 

@@ -484,7 +484,7 @@ Parameters
                 </td>
                 <td>
                         <div>Virtual link authentication type</div>
-                        <div><code>null</code> is not a choice. IX accepts <code>authentication null</code> for a virtual link, but does not show it in the running-config (the same as no authentication), so it could never be idempotent. To turn authentication off, leave <em>authentication</em> out with <em>state=replaced</em> or <em>state=overridden</em>.</div>
+                        <div><code>null</code> is not a choice. IX accepts <code>authentication null</code> for a virtual link, but does not show it in the running-config (the same as no authentication), so it could never be idempotent. To turn authentication off, use <em>set=false</em>.</div>
                 </td>
             </tr>
             <tr>
@@ -525,6 +525,31 @@ Parameters
                 </td>
                 <td>
                         <div>Message digest password</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>set</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">boolean</span>
+                    </div>
+                </td>
+                <td>
+                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
+                                    <li>no</li>
+                                    <li>yes</li>
+                        </ul>
+                </td>
+                <td>
+                        <div><code>false</code> means that the virtual link has no authentication. If it has one on the device, the module sends the virtual link again without it, also with <em>state=merged</em>. It cannot be given with another option of <em>authentication</em>.</div>
+                        <div><code>true</code> is the same as leaving it out, and needs <em>auth_type</em>. The module does not return <em>set</em>.</div>
                 </td>
             </tr>
             <tr>
