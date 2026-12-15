@@ -119,6 +119,7 @@ Parameters
                 </td>
                 <td>
                         <div>The default cost vaule of stub area</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -269,6 +270,7 @@ Parameters
                 <td>
                         <div>Define an administrative distance</div>
                         <div>A process restart is required for the settings to take effect</div>
+                        <div>When all three distances are 110 (the default), <em>distance</em> is treated as not specified (see the notes). Otherwise IX shows only the distances that are not 110.</div>
                 </td>
             </tr>
                                 <tr>
@@ -649,6 +651,8 @@ Notes
    - Write interface names as the running-config shows them, such as ``GigaEthernet1.0``. The module fails when the type in a name is written in another case, such as ``gigaethernet1.0``.
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so *state=merged* sends the configuration on every run, and *state=replaced* and *state=overridden* can remove it.
    - IX shows some values in its own form, and the module compares values as written. Write route-map names, IPv6 prefixes and area IDs as the running-config shows them. The descriptions of those options tell what happens otherwise.
+   - **Default values are treated as not specified.** IX does not show ``area <area_id> default-cost 1`` or a ``distance`` line whose three distances are all 110 in the running-config, so *areas[].default_cost=1* and a *distance* with all three values 110 are ignored, the same as leaving them out.
+   - With *state=merged*, options that are not specified keep the value currently on the device, so *state=merged* cannot set these options back to their defaults. Use *state=replaced* or *state=overridden* and leave the option out.
 
 
 

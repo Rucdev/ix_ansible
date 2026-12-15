@@ -932,8 +932,8 @@ class TestIxOspfInterfacesModule(TestIxModule):
                                 "afi": "ipv6",
                                 "priority": 20,
                                 "cost": 200,
-                                "hello_interval": 10,
-                                "dead_interval": 40,
+                                "hello_interval": 20,
+                                "dead_interval": 80,
                             },
                         ],
                     },
@@ -954,8 +954,8 @@ class TestIxOspfInterfacesModule(TestIxModule):
             "interface GigaEthernet1.0",
             "ipv6 ospf priority 20",
             "ipv6 ospf cost 200",
-            "ipv6 ospf hello-interval 10",
-            "ipv6 ospf dead-interval 40",
+            "ipv6 ospf hello-interval 20",
+            "ipv6 ospf dead-interval 80",
         ]
         result = self.execute_module(changed=False)
         assert sorted(result["rendered"]) == sorted(commands)
@@ -1484,3 +1484,111 @@ class TestIxOspfInterfacesModule(TestIxModule):
                     },
                 )
                 self.execute_module(changed=False, commands=[])
+
+    # IX2215 (10.11.17) does not show the "ip ospf" and "ipv6 ospf" settings
+    # below when they have their default value, so an interface with only
+    # DEFAULTS shows no OSPF line (#174).
+    DEFAULTS_CONFIG = dedent("""\
+        interface GigaEthernet2.0
+          no ip address
+          shutdown
+        !
+        """)
+    COMMON_DEFAULTS: ClassVar[dict] = {
+        "dead_interval": 40,
+        "hello_interval": 10,
+        "priority": 1,
+        "retransmit_interval": 5,
+        "transmit_delay": 1,
+    }
+    DEFAULTS: ClassVar[list] = [
+        {
+            "name": "GigaEthernet2.0",
+            "address_family": [
+                {"afi": "ipv4", "interface_type": "default", **COMMON_DEFAULTS},
+                {"afi": "ipv6", **COMMON_DEFAULTS},
+            ],
+        },
+    ]
+
+    def test_ix_ospf_interfaces_defaults_rendered(self) -> None:
+        """Values equal to the defaults that IX does not show are not rendered (#174)."""
+        set_module_args({"config": self.DEFAULTS, "state": "rendered"})
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == []
+
+    def test_ix_ospf_interfaces_defaults_idempotent(self) -> None:
+        """Values equal to the defaults that IX does not show change nothing (#174)."""
+        self.execute_show_command.return_value = self.DEFAULTS_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": self.DEFAULTS, "state": state})
+                self.execute_module(changed=False, commands=[])
+
+    NOT_DEFAULTS_CONFIG = dedent("""\
+        interface GigaEthernet2.0
+          no ip address
+          ip ospf dead-interval 80
+          ip ospf hello-interval 20
+          ip ospf network point-to-point
+          ip ospf priority 2
+          ip ospf retransmit-interval 6
+          ip ospf transmit-delay 2
+          ipv6 ospf dead-interval 80
+          ipv6 ospf hello-interval 20
+          ipv6 ospf priority 2
+          ipv6 ospf retransmit-interval 6
+          ipv6 ospf transmit-delay 2
+          shutdown
+        !
+        """)
+
+    def test_ix_ospf_interfaces_defaults_merged_keeps_device_values(self) -> None:
+        """Merged treats the defaults as not specified and keeps the device values (#174)."""
+        self.execute_show_command.return_value = self.NOT_DEFAULTS_CONFIG
+        set_module_args({"config": self.DEFAULTS, "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospf_interfaces_defaults_replaced_removes_device_values(self) -> None:
+        """Replaced with the defaults removes the values that are not the defaults (#174)."""
+        self.execute_show_command.return_value = self.NOT_DEFAULTS_CONFIG
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": self.DEFAULTS, "state": state})
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "interface GigaEthernet2.0",
+                        "no ip ospf dead-interval 80",
+                        "no ip ospf hello-interval 20",
+                        "no ip ospf network point-to-point",
+                        "no ip ospf priority 2",
+                        "no ip ospf retransmit-interval 6",
+                        "no ip ospf transmit-delay 2",
+                        "no ipv6 ospf dead-interval 80",
+                        "no ipv6 ospf hello-interval 20",
+                        "no ipv6 ospf priority 2",
+                        "no ipv6 ospf retransmit-interval 6",
+                        "no ipv6 ospf transmit-delay 2",
+                    ],
+                )
+
+    def test_ix_ospf_interfaces_default_interface_type_under_ipv6_fails(self) -> None:
+        """interface_type default is still an IPv4-only option under afi ipv6 (#174)."""
+        self.execute_show_command.return_value = self.DEFAULTS_CONFIG
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2.0",
+                        "address_family": [
+                            {"afi": "ipv6", "interface_type": "default"},
+                        ],
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        result = self.execute_module(failed=True)
+        assert "interface_type can be used only with afi ipv4" in result["msg"]

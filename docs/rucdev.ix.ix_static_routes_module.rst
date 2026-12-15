@@ -311,6 +311,7 @@ Parameters
                 </td>
                 <td>
                         <div>Tag for this route.</div>
+                        <div>The default (0) is treated as not specified.</div>
                 </td>
             </tr>
 
@@ -385,7 +386,7 @@ Notes
    - Tested against NEC IX2215 Version 10.10.29.
    - This module works with connection ``network_cli``.
    - A route is identified by *vrf*, *afi*, *dest*, *forward_router_address*, *interface* and the *connected* / *dhcp* / *ra* flags. *distance*, *metric* and *tag* are options of that route.
-   - **Default values are treated as not specified.** IX does not show ``distance 1`` or ``metric 1`` in the running-config, so *distance=1* and *metric=1* are ignored, the same as leaving them out.
+   - **Default values are treated as not specified.** IX does not show ``distance 1``, ``metric 1`` or ``tag 0`` in the running-config, so *distance=1*, *metric=1* and *tag=0* are ignored, the same as leaving them out.
    - With *state=merged*, options that are not specified keep the value currently on the device. To set an option back to its default, use *state=replaced* or *state=overridden* and leave the option out.
    - *state=overridden* removes every static route that is not listed, including the default route. List the default route if you need to keep it.
    - Write interface names as the running-config shows them, such as ``GigaEthernet1.0``. The module fails when the type in a name is written in another case, such as ``gigaethernet1.0``.

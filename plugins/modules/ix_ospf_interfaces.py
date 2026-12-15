@@ -23,6 +23,17 @@ notes:
     module does not check such names. They never match the running-config, so
     the module sends the configuration on every run, and I(state=overridden)
     removes the configuration of the interface before sending it again.
+  - B(Default values are treated as not specified.) IX does not show
+    C(dead-interval 40), C(hello-interval 10), C(priority 1),
+    C(retransmit-interval 5) or C(transmit-delay 1) (with C(ip ospf) or
+    C(ipv6 ospf)), or C(ip ospf network default) in the running-config, so
+    I(dead_interval=40), I(hello_interval=10), I(priority=1),
+    I(retransmit_interval=5), I(transmit_delay=1) and I(interface_type=default)
+    are ignored, the same as leaving them out.
+  - With I(state=merged), options that are not specified keep the value
+    currently on the device, so I(state=merged) cannot set these options back
+    to their defaults. Use I(state=replaced) or I(state=overridden) and leave
+    the option out.
 options:
   config:
     description: A dictionary of OSPF options.
@@ -68,10 +79,14 @@ options:
             description: Sets the value of cost on the interface.(1~65535)
             type: int
           hello_interval:
-            description: Sets the value of hello-interval on the interface.
+            description:
+              - Sets the value of hello-interval on the interface.
+              - The default (10) is treated as not specified (see the notes).
             type: int
           dead_interval:
-            description: Configure the value of dead-interval on the interface.
+            description:
+              - Configure the value of dead-interval on the interface.
+              - The default (40) is treated as not specified (see the notes).
             type: int
           message_digest_key:
             description:
@@ -153,6 +168,8 @@ options:
             description:
               - Configure type of the interface
               - Valid only when afi = ipv4. IX has no OSPFv3 equivalent, so the module fails if this is set under afi = ipv6 or without afi.
+              - C(default), with which IX chooses the type by itself, is treated
+                as not specified (see the notes).
             type: str
             choices:
               - broadcast
@@ -160,13 +177,19 @@ options:
               - non-broadcast
               - point-to-point
           priority:
-            description: Router priority on interface
+            description:
+              - Router priority on interface
+              - The default (1) is treated as not specified (see the notes).
             type: int
           retransmit_interval:
-            description: Configuration of retransmit-interval on the interface
+            description:
+              - Configuration of retransmit-interval on the interface
+              - The default (5) is treated as not specified (see the notes).
             type: int
           transmit_delay:
-            description: Configuration of transmit-delay on the interface
+            description:
+              - Configuration of transmit-delay on the interface
+              - The default (1) is treated as not specified (see the notes).
             type: int
   running_config:
     description:

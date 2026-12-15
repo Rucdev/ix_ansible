@@ -462,6 +462,77 @@ class TestIxStaticRoutesModule(TestIxModule):
         )
         self.execute_module(changed=False, commands=[])
 
+    # Lines as IX2215 10.11.17 shows the routes after "tag 0" was sent with
+    # them: it does not show the default tag 0 (#174).
+    TAG_0_CONFIG = dedent("""\
+        ip route 198.51.100.0/24 Null0.0
+        ipv6 route 2001:db8:100::/48 Null0.0
+        """)
+
+    @staticmethod
+    def _tag_routes(tag: int) -> list:
+        """Return the IPv4 and IPv6 test routes with the given tag."""
+        return [
+            {
+                "address_families": [
+                    {
+                        "afi": afi,
+                        "routes": [
+                            {
+                                "dest": dest,
+                                "next_hops": [{"interface": "Null0.0", "tag": tag}],
+                            },
+                        ],
+                    }
+                    for afi, dest in (
+                        ("ipv4", "198.51.100.0/24"),
+                        ("ipv6", "2001:db8:100::/48"),
+                    )
+                ],
+            },
+        ]
+
+    def test_tag_0_rendered(self) -> None:
+        """A tag of 0, which running-config does not show, is not rendered (#174)."""
+        set_module_args({"config": self._tag_routes(0), "state": "rendered"})
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "ip route 198.51.100.0/24 Null0.0",
+            "ipv6 route 2001:db8:100::/48 Null0.0",
+        ]
+
+    def test_tag_0_idempotent(self) -> None:
+        """A tag of 0, which running-config does not show, changes nothing (#174)."""
+        self.get_data.return_value = self.TAG_0_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": self._tag_routes(0), "state": state})
+                self.execute_module(changed=False, commands=[])
+
+    def test_tag_0_merged_keeps_device_tag(self) -> None:
+        """Merged treats tag 0 as not specified and keeps the tag of the device (#174)."""
+        self.get_data.return_value = dedent("""\
+            ip route 198.51.100.0/24 Null0.0 tag 7
+            ipv6 route 2001:db8:100::/48 Null0.0 tag 7
+            """)
+        set_module_args({"config": self._tag_routes(0), "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+
+    def test_tag_0_replaced_removes_device_tag(self) -> None:
+        """Replaced with tag 0 enters the routes again without a tag (#174)."""
+        self.get_data.return_value = dedent("""\
+            ip route 198.51.100.0/24 Null0.0 tag 7
+            ipv6 route 2001:db8:100::/48 Null0.0 tag 7
+            """)
+        set_module_args({"config": self._tag_routes(0), "state": "replaced"})
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ip route 198.51.100.0/24 Null0.0",
+                "ipv6 route 2001:db8:100::/48 Null0.0",
+            ],
+        )
+
     def test_merged_change_one_option_keeps_others(self) -> None:
         # IX replaces all options when a route is re-entered, so the command
         # must carry the existing distance and tag
