@@ -81,6 +81,11 @@ options:
           an interface, C(true) (also the default) sends nothing, and C(false) sends
           C(shutdown), so IX's rejection fails the task. The module does not return
           I(enabled) for such an interface, for example with I(state=gathered).
+        - This applies only to an interface that the running-config already shows. When
+          the task creates a Loopback, the module sends C(no shutdown) for C(true), as
+          for any new interface, and IX rejects it. The first run of I(state=merged),
+          I(state=replaced) or I(state=overridden) therefore fails after IX has created
+          the interface, and the next run succeeds.
         type: bool
         default: true
   running_config:

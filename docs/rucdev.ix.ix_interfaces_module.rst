@@ -88,6 +88,7 @@ Parameters
                         <div>Set the value to <code>true</code> to administratively enable the interface or <code>false</code> to disable it.</div>
                         <div><em>state=deleted</em>, and <em>state=overridden</em> for the interfaces that are not in <em>config</em>, shut the interface down (<code>shutdown</code>) if the running-config shows <code>no shutdown</code> for it, as <span class='module'>cisco.ios.ios_interfaces</span> does. Give the interface that you reach the device through in <em>config</em> of <em>state=overridden</em>.</div>
                         <div>Some interfaces, such as Loopback and Null, show neither <code>shutdown</code> nor <code>no shutdown</code> in the running-config, and IX rejects both for them. For such an interface, <code>true</code> (also the default) sends nothing, and <code>false</code> sends <code>shutdown</code>, so IX&#x27;s rejection fails the task. The module does not return <em>enabled</em> for such an interface, for example with <em>state=gathered</em>.</div>
+                        <div>This applies only to an interface that the running-config already shows. When the task creates a Loopback, the module sends <code>no shutdown</code> for <code>true</code>, as for any new interface, and IX rejects it. The first run of <em>state=merged</em>, <em>state=replaced</em> or <em>state=overridden</em> therefore fails after IX has created the interface, and the next run succeeds.</div>
                 </td>
             </tr>
             <tr>
