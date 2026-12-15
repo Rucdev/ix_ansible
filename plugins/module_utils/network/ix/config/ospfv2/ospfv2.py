@@ -37,6 +37,13 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
+# The values that each auth_type of a virtual-link needs. The other auth_type
+# (null) takes none of them.
+VIRTUAL_LINK_AUTH_VALUES = {
+    "text": ("text_password",),
+    "message-digest": ("message_digest_key_id", "message_digest_password"),
+}
+
 
 class Ospfv2(ResourceModule):
     """The ix_ospfv2 config class."""
@@ -78,6 +85,7 @@ class Ospfv2(ResourceModule):
         self._validate_interface_names()
         if self.state != "deleted":
             self._validate_stub()
+        self._validate_virtual_link_auth()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
         # the areas that want gives a default_cost for, before merged adds
@@ -157,6 +165,47 @@ class Ospfv2(ResourceModule):
                         "stub.no_summary true makes the area a stub area, so it cannot be "
                         "used with stub.set false",
                     )
+
+    def _validate_virtual_link_auth(self) -> None:
+        """Fail if the authentication values of a virtual-link do not fit together.
+
+        The template has a command only for "authentication
+        authentication-key PASSWORD" and "authentication message-digest
+        message-digest-key ID PASSWORD". Without a value, rendering the
+        virtual-link failed and its line was dropped without an error; a
+        value of another auth_type was dropped, too (#176).
+
+        The argument spec checks most combinations, but not a value given
+        without its auth_type (auth_type has the default null), nor a value
+        given as null or an empty string (required_if counts the key as
+        given).
+        """
+        for proc in (self.want or {}).get("processes", []):
+            for area in proc.get("areas", []):
+                for link in area.get("virtual_links", []):
+                    auth = link.get("authentication")
+                    if not auth:
+                        continue
+                    where = (
+                        f"process {proc.get('process_id')} area {area.get('area_id')} "
+                        f"virtual-link {link.get('address')}"
+                    )
+                    auth_type = auth.get("auth_type")
+                    needed = VIRTUAL_LINK_AUTH_VALUES.get(auth_type, ())
+                    missing = [name for name in needed if name not in auth]
+                    if missing:
+                        self._module.fail_json(
+                            msg=f"{where}: authentication with auth_type {auth_type} "
+                            f"needs {' and '.join(missing)}",
+                        )
+                    for owner, names in VIRTUAL_LINK_AUTH_VALUES.items():
+                        given = [name for name in names if name in auth]
+                        if given and owner != auth_type:
+                            shown = "not given" if auth_type is None else auth_type
+                            self._module.fail_json(
+                                msg=f"{where}: authentication {' and '.join(given)} can be "
+                                f"used only with auth_type {owner} (auth_type is {shown})",
+                            )
 
     def _processes_by_id(self, config: dict) -> dict:
         """Return the processes of config keyed by process ID, with lists as dicts."""
