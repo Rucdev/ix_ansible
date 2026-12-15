@@ -101,6 +101,7 @@ class Ospfv3(ResourceModule):
         # rendered has no device to compare with, so it keeps the defaults
         if self.state != "rendered":
             self._drop_redistribute_defaults(wantd)
+        self._drop_redistribute_set_false(wantd)
 
         # if state is deleted, empty out wantd and set haved to wantd
         if self.state == "deleted":
@@ -244,10 +245,11 @@ class Ospfv3(ResourceModule):
                         ),
                     )
                 ((protocol, options),) = entry.items()
-                if options.get("set") is False:
+                others = sorted(set(options) - {"set"})
+                if options.get("set") is False and others:
                     self._module.fail_json(
-                        msg=f"{where}: redistribute {protocol} has set: false; "
-                        "remove the entry to stop the redistribution",
+                        msg=f"{where}: set false of redistribute {protocol} "
+                        f"cannot be given with {', '.join(others)}",
                     )
                 route_map = options.get("route_map")
                 if route_map and route_map != route_map.strip():
@@ -291,6 +293,22 @@ class Ospfv3(ResourceModule):
                 for key, default in REDISTRIBUTE_DEFAULTS.items():
                     if entry.get(key) == default:
                         del entry[key]
+
+    @staticmethod
+    def _drop_redistribute_set_false(processes: dict) -> None:
+        """Remove the redistribute entries with set false.
+
+        set false means that the device does not have the line. In merged this
+        happens after want is merged onto have, so the line of the device is
+        removed.
+        """
+        for proc in processes.values():
+            if proc.get("redistribute"):
+                proc["redistribute"] = {
+                    key: entry
+                    for key, entry in proc["redistribute"].items()
+                    if entry.get("set") is not False
+                }
 
     def _redistribute_compare(self, want: dict, have: dict) -> None:
         """Send the redistribute lines that differ, and remove the unwanted ones.
@@ -394,11 +412,12 @@ class Ospfv3(ResourceModule):
                     entry["interface"]: entry for entry in proc.get("network", [])
                 }
             if proc.get("redistribute"):
-                # set only fills an entry without options; the entry itself
-                # stands for the line, so it is left out of the comparison
+                # set true only fills an entry without options; the entry itself
+                # stands for the line, so it is left out of the comparison. set
+                # false stays until _drop_redistribute_set_false removes the entry
                 proc["redistribute"] = {
                     self._redistribute_key(protocol, options): dict(
-                        {k: v for k, v in options.items() if k != "set"},
+                        {k: v for k, v in options.items() if k != "set" or v is False},
                         protocol=protocol,
                     )
                     for entry in proc["redistribute"]

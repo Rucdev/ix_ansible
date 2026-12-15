@@ -422,7 +422,9 @@ options:
                   set:
                     description:
                       - Redistribute the protocol without options. It is needed only when no other option is given.
-                      - C(false) fails the module; remove the entry instead.
+                      - C(false) means that the protocol is not redistributed. The module removes the line
+                        (C(no redistribute connected)) if the device has one, also with I(state=merged).
+                        It cannot be given with another option of I(connected).
                     type: bool
                   metric:
                     description: The metric of the redistributed routes (1-16777215).
@@ -447,7 +449,9 @@ options:
                   set:
                     description:
                       - Redistribute the protocol without options. It is needed only when no other option is given.
-                      - C(false) fails the module; remove the entry instead.
+                      - C(false) means that the protocol is not redistributed. The module removes the line
+                        (C(no redistribute rip)) if the device has one, also with I(state=merged).
+                        It cannot be given with another option of I(rip).
                     type: bool
                   metric:
                     description: The metric of the redistributed routes (1-16777215).
@@ -472,7 +476,9 @@ options:
                   set:
                     description:
                       - Redistribute the protocol without options. It is needed only when no other option is given.
-                      - C(false) fails the module; remove the entry instead.
+                      - C(false) means that the protocol is not redistributed. The module removes the line
+                        (C(no redistribute static)) if the device has one, also with I(state=merged).
+                        It cannot be given with another option of I(static).
                     type: bool
                   metric:
                     description: The metric of the redistributed routes (1-16777215).

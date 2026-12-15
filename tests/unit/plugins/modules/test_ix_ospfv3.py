@@ -1200,12 +1200,83 @@ class TestIxOspfv3Module(TestIxModule):
             sort=False,
         )
 
+    def test_ix_ospfv3_redistribute_set_false(self) -> None:
+        """A protocol with set false loses its line, with or without options, also in merged."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        redistribute = [
+            {"connected": {"set": False}},
+            {"rip": {"set": False}},
+            *[
+                entry
+                for entry in self.REDISTRIBUTE_FACTS
+                if "static" in entry or "ospf" in entry
+            ],
+        ]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                self._set_redistribute(redistribute, state)
+                self.execute_module(
+                    changed=True,
+                    commands=[
+                        "ipv6 router ospf 1",
+                        "no redistribute connected",
+                        "no redistribute rip",
+                    ],
+                    sort=False,
+                )
+
+    def test_ix_ospfv3_redistribute_set_false_without_line(self) -> None:
+        """A protocol with set false sends nothing if the device does not have its line."""
+        configs = {
+            "another protocol": (
+                "ipv6 router ospf 1\n  redistribute ospf 2 metric 20\n!\n",
+                [
+                    {"static": {"set": False}},
+                    {"ospf": {"process_id": 2, "metric": 20}},
+                ],
+            ),
+            "no redistribute": (
+                "ipv6 router ospf 1\n!\n",
+                [{"static": {"set": False}}],
+            ),
+        }
+        for name, (config, redistribute) in configs.items():
+            self.execute_show_command.return_value = config
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(config=name, state=state):
+                    self._set_redistribute(redistribute, state)
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_redistribute_set_false_rendered(self) -> None:
+        """Rendered writes no line for a protocol with set false."""
+        self._set_redistribute(
+            [{"static": {"set": False}}, {"ospf": {"process_id": 2}}],
+            "rendered",
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == ["ipv6 router ospf 1", "redistribute ospf 2"]
+
+    def test_ix_ospfv3_redistribute_set_false_with_option_fails(self) -> None:
+        """A set false with another option, a default included, fails in every state."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        for options, others in (
+            ({"route_map": "rm2", "metric": 5}, "metric, route_map"),
+            ({"metric_type": 2}, "metric_type"),
+        ):
+            for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+                with self.subTest(options=options, state=state):
+                    self._set_redistribute([{"rip": {"set": False, **options}}], state)
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        "process 1: set false of redistribute rip cannot be "
+                        f"given with {others}"
+                    )
+
     def test_ix_ospfv3_redistribute_rejects(self) -> None:
         """Entries that IX cannot hold as given fail the module in every state that takes config."""
         cases = [
             ([{"static": {"route_map": "Rm2"}}], "uppercase"),
             ([{"static": {"route_map": "rm2 "}}], "starts or ends with a space"),
-            ([{"rip": {"set": False}}], "set: false"),
             (
                 [{"static": {"set": True}, "ospf": {"process_id": 2}}],
                 "takes one protocol",

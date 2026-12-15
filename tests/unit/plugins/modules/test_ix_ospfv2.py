@@ -2751,13 +2751,85 @@ class TestIxOspfv2Module(TestIxModule):
             self._set_redistribute([{"static": {"route_map": route_map}}], "merged")
             self.execute_module(changed=False, commands=[])
 
+    def test_ix_ospfv2_redistribute_set_false(self) -> None:
+        """A protocol with set false loses its line, with or without options, also in merged."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        redistribute = [
+            {"connected": {"set": False}},
+            {"static": {"set": False}},
+            *self.REDISTRIBUTE_FACTS[2:],
+        ]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                self._set_redistribute(redistribute, state)
+                self.execute_module(
+                    changed=True,
+                    commands=[
+                        "ip router ospf 1",
+                        "no redistribute connected",
+                        "no redistribute static",
+                    ],
+                    sort=False,
+                )
+
+    def test_ix_ospfv2_redistribute_set_false_without_line(self) -> None:
+        """A protocol with set false sends nothing if the device does not have its line."""
+        configs = {
+            "another protocol": (
+                "ip router ospf 1\n  redistribute rip metric 3\n!\n",
+                [{"static": {"set": False}}, {"rip": {"metric": 3}}],
+            ),
+            "no redistribute": (
+                "ip router ospf 1\n  router-id 192.0.2.1\n!\n",
+                [{"static": {"set": False}}],
+            ),
+        }
+        for name, (config, redistribute) in configs.items():
+            self.execute_show_command.return_value = config
+            process = {"process_id": 1, "redistribute": redistribute}
+            if "router-id" in config:
+                process["router_id"] = "192.0.2.1"
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(config=name, state=state):
+                    set_module_args(
+                        {"config": {"processes": [process]}, "state": state},
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_redistribute_set_false_rendered(self) -> None:
+        """Rendered writes no line for a protocol with set false."""
+        self._set_redistribute(
+            [{"static": {"set": False}}, {"rip": {"metric": 3}}],
+            "rendered",
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == ["ip router ospf 1", "redistribute rip metric 3"]
+
+    def test_ix_ospfv2_redistribute_set_false_with_option_fails(self) -> None:
+        """A set false with another option, a default included, fails in every state."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
+        for options, others in (
+            ({"route_map": "rm1", "metric": 5}, "metric, route_map"),
+            ({"tag": 0}, "tag"),
+        ):
+            for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+                with self.subTest(options=options, state=state):
+                    self._set_redistribute(
+                        [{"static": {"set": False, **options}}],
+                        state,
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        "process 1: set false of redistribute static cannot be "
+                        f"given with {others}"
+                    )
+
     def test_ix_ospfv2_redistribute_rejects(self) -> None:
         """Entries that IX cannot hold as given fail the module in every state that takes config."""
         cases = [
             ([{"connected": {"route_map": "RM1"}}], "uppercase"),
             ([{"connected": {"route_map": "rm1 "}}], "starts or ends with a space"),
             ([{"static": {"route_map": " rm1"}}], "starts or ends with a space"),
-            ([{"static": {"set": False}}], "set: false"),
             ([{"static": {"set": True}, "rip": {"set": True}}], "takes one protocol"),
             ([{"static": {}}], "set: true"),
             ([{"static": {"set": True}}, {"static": {"metric": 5}}], "more than once"),
