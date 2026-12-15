@@ -6,6 +6,7 @@
 
 """Unit tests of the ix_static_routes module."""
 
+from itertools import permutations
 from textwrap import dedent
 from unittest.mock import patch
 
@@ -206,6 +207,50 @@ PARSED = [
             },
         ],
     },
+]
+
+
+# IPv6 routes exactly as IX2215 10.11.18 shows them in running-config. It
+# shows the options as "metric tag distance", not in the order of 10.10.29.
+IPV6_OPTIONS_CONFIG = dedent("""\
+    ipv6 route 2001:db8:95:1::/64 2001:db8:95::1 metric 2 tag 7 distance 9
+    ipv6 route 2001:db8:95:11::/64 Null0.0 metric 2 distance 9
+    ipv6 route 2001:db8:95:12::/64 Null0.0 tag 7 distance 9
+    ipv6 route 2001:db8:95:13::/64 Null0.0 metric 2 tag 7
+    ipv6 route 2001:db8:95:14::/64 Null0.0 distance 9
+    """)
+
+
+def v6(*routes: tuple) -> dict:
+    """Return an IPv6 config entry from (dest, [next_hops...]) tuples."""
+    return {
+        "address_families": [
+            {
+                "afi": "ipv6",
+                "routes": [{"dest": d, "next_hops": nh} for d, nh in routes],
+            },
+        ],
+    }
+
+
+IPV6_OPTIONS_PARSED = [
+    v6(
+        (
+            "2001:db8:95:1::/64",
+            [
+                {
+                    "forward_router_address": "2001:db8:95::1",
+                    "distance": 9,
+                    "metric": 2,
+                    "tag": 7,
+                },
+            ],
+        ),
+        ("2001:db8:95:11::/64", [{"interface": "Null0.0", "distance": 9, "metric": 2}]),
+        ("2001:db8:95:12::/64", [{"interface": "Null0.0", "distance": 9, "tag": 7}]),
+        ("2001:db8:95:13::/64", [{"interface": "Null0.0", "metric": 2, "tag": 7}]),
+        ("2001:db8:95:14::/64", [{"interface": "Null0.0", "distance": 9}]),
+    ),
 ]
 
 
@@ -682,6 +727,91 @@ class TestIxStaticRoutesModule(TestIxModule):
             },
         )
         self.execute_module(changed=False, commands=[])
+
+    # ---- order of the IPv6 options ----
+    def test_ipv6_options_in_device_order_parsed(self) -> None:
+        """Parsed reads IPv6 routes with their options in the order 10.11.18 shows them (#166)."""
+        set_module_args({"running_config": IPV6_OPTIONS_CONFIG, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == IPV6_OPTIONS_PARSED
+
+    def test_ipv6_options_in_any_order_parsed(self) -> None:
+        """Parsed reads distance, metric and tag of an IPv6 route in any order."""
+        options = {"distance": 9, "metric": 2, "tag": 7}
+        for order in permutations(options):
+            text = "".join(f" {name} {options[name]}" for name in order)
+            line = f"ipv6 route 2001:db8:95:11::/64 Null0.0{text}"
+            with self.subTest(line=line):
+                set_module_args({"running_config": line + "\n", "state": "parsed"})
+                result = self.execute_module(changed=False)
+                assert result["parsed"] == [
+                    v6(("2001:db8:95:11::/64", [{"interface": "Null0.0", **options}])),
+                ]
+
+    def test_ipv6_options_in_device_order_merged_idempotent(self) -> None:
+        """Merged with the IPv6 routes on the device changes nothing (#166)."""
+        self.get_data.return_value = IPV6_OPTIONS_CONFIG
+        set_module_args({"config": IPV6_OPTIONS_PARSED, "state": "merged"})
+        self.execute_module(changed=False, commands=[])
+
+    def test_ipv6_options_in_device_order_merged_keeps_others(self) -> None:
+        """Merged that changes the metric of an IPv6 route keeps its distance and tag."""
+        self.get_data.return_value = IPV6_OPTIONS_CONFIG
+        set_module_args(
+            {
+                "config": [
+                    v6(
+                        (
+                            "2001:db8:95:1::/64",
+                            [{"forward_router_address": "2001:db8:95::1", "metric": 5}],
+                        ),
+                    ),
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "ipv6 route 2001:db8:95:1::/64 2001:db8:95::1 distance 9 metric 5 tag 7",
+            ],
+        )
+
+    def test_ipv6_options_in_device_order_overridden_idempotent(self) -> None:
+        """Overridden with the IPv6 routes on the device changes nothing (#166)."""
+        self.get_data.return_value = IPV6_OPTIONS_CONFIG
+        set_module_args({"config": IPV6_OPTIONS_PARSED, "state": "overridden"})
+        self.execute_module(changed=False, commands=[])
+
+    def test_ipv6_options_in_device_order_deleted(self) -> None:
+        """Deleted removes the IPv6 routes whatever order their options are shown in (#166)."""
+        self.get_data.return_value = IPV6_OPTIONS_CONFIG
+        routes = IPV6_OPTIONS_PARSED[0]["address_families"][0]["routes"]
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "address_families": [
+                            {
+                                "afi": "ipv6",
+                                "routes": [{"dest": route["dest"]} for route in routes],
+                            },
+                        ],
+                    },
+                ],
+                "state": "deleted",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "no ipv6 route 2001:db8:95:1::/64 2001:db8:95::1",
+                "no ipv6 route 2001:db8:95:11::/64 Null0.0",
+                "no ipv6 route 2001:db8:95:12::/64 Null0.0",
+                "no ipv6 route 2001:db8:95:13::/64 Null0.0",
+                "no ipv6 route 2001:db8:95:14::/64 Null0.0",
+            ],
+        )
 
     # ---- interface types ----
     def test_ix3015_gathered(self) -> None:
