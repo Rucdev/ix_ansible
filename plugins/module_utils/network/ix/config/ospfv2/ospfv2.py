@@ -15,6 +15,7 @@ created.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import TYPE_CHECKING
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module import (
@@ -33,6 +34,11 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
     validate_interface_name,
 )
+
+# IX does not show these values of redistribute in the running-config
+# (verified on IX2215 10.11.18), so a value equal to the default is the same
+# as not setting it. Without this, giving a default would never be idempotent.
+REDISTRIBUTE_DEFAULTS = {"metric": 1, "metric_type": 2, "tag": 0}
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -78,6 +84,7 @@ class Ospfv2(ResourceModule):
         self._validate_interface_names()
         if self.state != "deleted":
             self._validate_stub()
+        self._validate_redistribute()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
         # the areas that want gives a default_cost for, before merged adds
@@ -86,7 +93,12 @@ class Ospfv2(ResourceModule):
 
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":
-            wantd = dict_merge(haved, wantd)
+            wantd = dict_merge(self._merge_base(haved, wantd), wantd)
+
+        # rendered has no device to compare with, so it keeps the defaults
+        if self.state != "rendered":
+            self._drop_redistribute_defaults(wantd)
+        self._drop_redistribute_set_false(wantd)
 
         # after the merge, so that with merged the defaults still replace
         # a not-advertise or a tag of the range on the device
@@ -227,6 +239,7 @@ class Ospfv2(ResourceModule):
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
         self._complex_compare(want=want, have=have)
+        self._redistribute_compare(want=want, have=have)
         self._areas_compare(want, have)
         # want can differ from have with nothing to send (have has the area
         # that IX adds for a network), so the process line is sent only
@@ -255,6 +268,117 @@ class Ospfv2(ResourceModule):
                     self.addcmd(wanting, _parser, negate=False)
             for haveing in hdist.values():
                 self.addcmd(haveing, _parser, negate=True)
+
+    @staticmethod
+    def _merge_base(haved: dict, wantd: dict) -> dict:
+        """Return haved without the redistribute bgp lines that want gives another AS number.
+
+        IX holds one redistribute bgp line and replaces it as a whole when the
+        AS number changes (verified on IX2215 10.11.18), so the options of the
+        line of the old AS number are not kept for the new one.
+        """
+        base = deepcopy(haved)
+        for pid, want in wantd.items():
+            wbgp = want.get("redistribute", {}).get("bgp")
+            hdist = base.get(pid, {}).get("redistribute", {})
+            if (
+                wbgp
+                and "bgp" in hdist
+                and hdist["bgp"]["as_number"] != wbgp["as_number"]
+            ):
+                del hdist["bgp"]
+        return base
+
+    def _validate_redistribute(self) -> None:
+        """Fail the module on redistribute entries that IX cannot hold as given."""
+        for proc in (self.want or {}).get("processes") or []:
+            where = "process {}".format(proc["process_id"])
+            protocols = set()
+            for entry in proc.get("redistribute") or []:
+                if not entry:
+                    self._module.fail_json(
+                        msg=f"{where}: a redistribute entry has no protocol; "
+                        "use set: true for a protocol without options",
+                    )
+                if len(entry) != 1:
+                    self._module.fail_json(
+                        msg="{}: a redistribute entry takes one protocol, got {}".format(
+                            where,
+                            ", ".join(sorted(entry)),
+                        ),
+                    )
+                ((protocol, options),) = entry.items()
+                others = sorted(set(options) - {"set"})
+                if options.get("set") is False and others:
+                    self._module.fail_json(
+                        msg=f"{where}: set false of redistribute {protocol} "
+                        f"cannot be given with {', '.join(others)}",
+                    )
+                route_map = options.get("route_map")
+                if route_map and route_map != route_map.strip():
+                    self._module.fail_json(
+                        msg=f"{where}: route_map {route_map!r} of redistribute "
+                        f"{protocol} starts or ends with a space, which IX "
+                        "removes; remove the spaces",
+                    )
+                if route_map and route_map != route_map.lower():
+                    self._module.fail_json(
+                        msg=f"{where}: route_map {route_map} of redistribute "
+                        f"{protocol} has uppercase letters, which IX stores in "
+                        "lowercase; write it in lowercase",
+                    )
+                # one line per protocol: IX replaces "redistribute bgp" with
+                # another AS number (verified on IX2215 10.11.18)
+                if protocol in protocols:
+                    self._module.fail_json(
+                        msg=f"{where}: redistribute {protocol} is given more than once",
+                    )
+                protocols.add(protocol)
+
+    @staticmethod
+    def _drop_redistribute_defaults(processes: dict) -> None:
+        """Remove the redistribute options that equal the IX defaults.
+
+        The running-config never shows them, so have never has them. Dropping
+        them makes giving a default idempotent, and turns a change back to the
+        default into the line without the option.
+        """
+        for proc in processes.values():
+            for entry in proc.get("redistribute", {}).values():
+                for key, default in REDISTRIBUTE_DEFAULTS.items():
+                    if entry.get(key) == default:
+                        del entry[key]
+
+    @staticmethod
+    def _drop_redistribute_set_false(processes: dict) -> None:
+        """Remove the redistribute entries with set false.
+
+        set false means that the device does not have the line. In merged this
+        happens after want is merged onto have, so the line of the device is
+        removed.
+        """
+        for proc in processes.values():
+            if proc.get("redistribute"):
+                proc["redistribute"] = {
+                    key: entry
+                    for key, entry in proc["redistribute"].items()
+                    if entry.get("set") is not False
+                }
+
+    def _redistribute_compare(self, want: dict, have: dict) -> None:
+        """Send the redistribute lines that differ, and remove the unwanted ones.
+
+        Sending a line again replaces the whole line, and leaving an option
+        out sets its default (verified on IX2215 10.11.18), so a changed entry
+        needs no "no" first.
+        """
+        wdist = want.get("redistribute", {})
+        hdist = have.get("redistribute", {})
+        for key, wanting in wdist.items():
+            if wanting != hdist.pop(key, None):
+                self.addcmd(wanting, "redistribute", negate=False)
+        for haveing in hdist.values():
+            self.addcmd(haveing, "redistribute", negate=True)
 
     def _areas_compare(self, want: dict, have: dict) -> None:
         wareas = want.get("areas", {})
@@ -351,6 +475,18 @@ class Ospfv2(ResourceModule):
             if proc.get("network"):
                 proc["network"] = {
                     entry["address"]: entry for entry in proc.get("network", [])
+                }
+            if proc.get("redistribute"):
+                # set true only fills an entry without options; the entry itself
+                # stands for the line, so it is left out of the comparison. set
+                # false stays until _drop_redistribute_set_false removes the entry
+                proc["redistribute"] = {
+                    protocol: dict(
+                        {k: v for k, v in options.items() if k != "set" or v is False},
+                        protocol=protocol,
+                    )
+                    for entry in proc["redistribute"]
+                    for protocol, options in entry.items()
                 }
             if proc.get("passive_interfaces"):
                 proc["passive_interfaces"] = {
