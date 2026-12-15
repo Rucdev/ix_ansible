@@ -1273,3 +1273,98 @@ class TestIxOspfv2Module(TestIxModule):
                     {"config": {"processes": [process]}, "state": "merged"},
                 )
                 self.execute_module(changed=False, commands=[])
+
+    COMPATIBLE_CONFIG = dedent("""\
+        ip router ospf 99
+          compatible rfc1583
+        !
+        """)
+
+    def test_ix_ospfv2_compatible_false_removes(self) -> None:
+        """rfc1583 false removes compatible rfc1583 from the device (#172)."""
+        self.execute_show_command.return_value = self.COMPATIBLE_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(compatible={"rfc1583": False}),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=["ip router ospf 99", "no compatible rfc1583"],
+                )
+
+    def test_ix_ospfv2_compatible_false_idempotent(self) -> None:
+        """rfc1583 false sends nothing when the device has no compatible line (#172)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              router-id 10.99.0.1
+            !
+            """)
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(
+                            router_id="10.99.0.1",
+                            compatible={"rfc1583": False},
+                        ),
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_compatible_true(self) -> None:
+        """rfc1583 true sets compatible rfc1583 and keeps it (#172)."""
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state, device="without"):
+                self.execute_show_command.return_value = dedent("""\
+                    ip router ospf 99
+                    !
+                    """)
+                set_module_args(
+                    {
+                        "config": self._process(compatible={"rfc1583": True}),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=["ip router ospf 99", "compatible rfc1583"],
+                )
+            with self.subTest(state=state, device="with"):
+                self.execute_show_command.return_value = self.COMPATIBLE_CONFIG
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_compatible_rendered(self) -> None:
+        """Rendered gives compatible rfc1583 for true and no line for false (#172)."""
+        expected = {
+            True: ["ip router ospf 99", "compatible rfc1583"],
+            False: ["ip router ospf 99"],
+        }
+        for rfc1583, commands in expected.items():
+            with self.subTest(rfc1583=rfc1583):
+                set_module_args(
+                    {
+                        "config": self._process(compatible={"rfc1583": rfc1583}),
+                        "state": "rendered",
+                    },
+                )
+                result = self.execute_module(changed=False)
+                assert result["rendered"] == commands
+
+    def test_ix_ospfv2_compatible_removed_without_option(self) -> None:
+        """Replaced and deleted without compatible still remove the line (#172)."""
+        self.execute_show_command.return_value = self.COMPATIBLE_CONFIG
+        expected = {
+            "replaced": ["ip router ospf 99", "no compatible rfc1583"],
+            "deleted": ["no ip router ospf 99"],
+        }
+        for state, commands in expected.items():
+            with self.subTest(state=state):
+                set_module_args({"config": self._process(), "state": state})
+                self.execute_module(changed=True, sort=False, commands=commands)
