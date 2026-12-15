@@ -76,8 +76,13 @@ class Ospfv2(ResourceModule):
         """Generate the commands to send based on want, have and the state."""
         self._validate_nssa_set()
         self._validate_interface_names()
+        if self.state != "deleted":
+            self._validate_stub()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
+        # the areas that want gives a default_cost for, before merged adds
+        # the default cost of the device
+        want_costs = self._default_cost_areas(wantd)
 
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":
@@ -90,7 +95,7 @@ class Ospfv2(ResourceModule):
         if self.state != "deleted":
             # have has the form of the parser already
             self._normalize_nssa(wantd)
-            self._validate_default_cost(wantd)
+            self._validate_default_cost(wantd, want_costs)
 
         # if state is deleted, empty out wantd and set haved to wantd
         if self.state == "deleted":
@@ -137,6 +142,22 @@ class Ospfv2(ResourceModule):
                         f"nssa.set false cannot be given with {', '.join(sorted(options))}",
                     )
 
+    def _validate_stub(self) -> None:
+        """Fail if stub has set false and no_summary true.
+
+        no_summary true makes the area a stub area ("area N stub
+        no-summary"), and set false makes it a normal area.
+        """
+        for proc in (self.want or {}).get("processes", []):
+            for area in proc.get("areas", []):
+                stub = area.get("stub") or {}
+                if stub.get("set") is False and stub.get("no_summary"):
+                    self._module.fail_json(
+                        msg=f"process {proc.get('process_id')} area {area.get('area_id')}: "
+                        "stub.no_summary true makes the area a stub area, so it cannot be "
+                        "used with stub.set false",
+                    )
+
     def _processes_by_id(self, config: dict) -> dict:
         """Return the processes of config keyed by process ID, with lists as dicts."""
         processes = {}
@@ -162,29 +183,44 @@ class Ospfv2(ResourceModule):
                 if entry.get("tag") == "0":
                     del entry["tag"]
 
-    def _validate_default_cost(self, processes: dict) -> None:
+    @staticmethod
+    def _default_cost_areas(processes: dict) -> set:
+        """Return the (process ID, area ID) pairs that have a default_cost."""
+        return {
+            (pid, area_id)
+            for pid, proc in processes.items()
+            for area_id, area in proc.get("areas", {}).items()
+            if area.get("default_cost") is not None
+        }
+
+    def _validate_default_cost(self, processes: dict, want_costs: set) -> None:
         """Fail if default_cost is given for an area that is not a stub area.
 
         IX accepts "area N default-cost" for any area, but it keeps the value
         only for a stub area: a normal area does not show it, and an NSSA
         shows it as its "nssa ... default-metric". Either way the module
         would send it on every run.
+
+        Only the default_cost that want gives is checked, on the area after
+        merged has added the settings of the device that want does not give.
+        The default cost of the device is not checked: "no area N stub" for
+        stub set false removes it.
         """
-        for pid, proc in processes.items():
-            for area_id, area in proc.get("areas", {}).items():
-                if area.get("default_cost") is None or area.get("stub"):
-                    continue
-                if area.get("nssa"):
-                    reason = (
-                        "on an NSSA, IX sets it as the nssa default-metric; "
-                        "use nssa.default_metric instead"
-                    )
-                else:
-                    reason = "IX does not keep it for a normal area"
-                self._module.fail_json(
-                    msg=f"process {pid} area {area_id}: default_cost can be used only for a "
-                    f"stub area ({reason})",
+        for pid, area_id in sorted(want_costs):
+            area = processes[pid]["areas"][area_id]
+            if (area.get("stub") or {}).get("set"):
+                continue
+            if area.get("nssa"):
+                reason = (
+                    "on an NSSA, IX sets it as the nssa default-metric; "
+                    "use nssa.default_metric instead"
                 )
+            else:
+                reason = "IX does not keep it for a normal area"
+            self._module.fail_json(
+                msg=f"process {pid} area {area_id}: default_cost can be used only for a "
+                f"stub area ({reason})",
+            )
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
@@ -248,18 +284,34 @@ class Ospfv2(ResourceModule):
         self.addcmd(have, "area_id", negate=True)
 
     def _area_compare(self, want: dict, have: dict) -> None:
-        parsers = [
-            "area_id",
-            "stub",
-            "nssa",
-            "default_cost",
-        ]
-        self.compare(parsers=parsers, want=want, have=have)
+        self.compare(parsers=["area_id"], want=want, have=have)
+        self._stub_compare(want, have)
+        self.compare(parsers=["nssa", "default_cost"], want=want, have=have)
         self._area_complex_compare(
             want,
             have,
             want.get("area_id") or have.get("area_id"),
         )
+
+    def _stub_compare(self, want: dict, have: dict) -> None:
+        """Add the command that changes the stub setting of have into want.
+
+        "area N stub" also removes the no-summary of a stub area, and
+        "no area N stub" removes the whole stub setting, with no-summary and
+        the default cost. want has no stub, or stub set false, for a normal
+        area.
+        """
+        wstub = want.get("stub") or {}
+        hstub = have.get("stub") or {}
+        if wstub.get("set"):
+            if wstub != hstub:
+                self.addcmd(want, "stub", negate=False)
+        elif hstub:
+            self.addcmd(
+                {"area_id": have["area_id"], "stub": {"set": True}},
+                "stub",
+                negate=True,
+            )
 
     def _area_complex_compare(
         self,
@@ -340,12 +392,16 @@ class Ospfv2(ResourceModule):
         """Give stub the form the parser returns for "area N stub [no-summary]".
 
         no_summary implies a stub area ("area N stub no-summary"), and
-        no_summary false is the same as leaving it out.
+        no_summary false is the same as leaving it out. set false (a normal
+        area) is kept as it is, so that merged does not take the stub
+        setting of the device.
         """
         stub = area.get("stub")
-        if not stub:
+        if stub is None:
             return
         if stub.get("no_summary"):
             area["stub"] = {"set": True, "no_summary": True}
-        elif stub.get("set"):
-            area["stub"] = {"set": True}
+        elif stub.get("set") is not None:
+            area["stub"] = {"set": stub["set"]}
+        else:
+            del area["stub"]

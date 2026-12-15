@@ -223,7 +223,8 @@ Parameters
                 </td>
                 <td>
                         <div>Do not send summary LSA to stub area</div>
-                        <div><code>true</code> also makes the area a stub area, as <em>set</em> does.</div>
+                        <div><code>true</code> also makes the area a stub area, as <em>set</em> does, so it cannot be used with <em>set=false</em>.</div>
+                        <div><code>false</code> is the same as leaving it out. It does not make the area a stub area, and with <em>state=merged</em> the area keeps the no-summary of the device.</div>
                 </td>
             </tr>
             <tr>
@@ -246,7 +247,8 @@ Parameters
                         </ul>
                 </td>
                 <td>
-                        <div>Enable a stub area</div>
+                        <div><code>true</code> makes the area a stub area.</div>
+                        <div><code>false</code> makes it a normal area. For a stub area, the module sends <code>no area N stub</code>, which also removes the no-summary of the area.</div>
                 </td>
             </tr>
 

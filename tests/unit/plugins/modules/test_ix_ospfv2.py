@@ -1278,6 +1278,133 @@ class TestIxOspfv2Module(TestIxModule):
                     )
                     self.execute_module(changed=False, commands=[])
 
+    STUB_CONFIG = dedent("""\
+        ip router ospf 99
+          area 1
+          area 1 stub
+          area 2
+          area 2 stub no-summary
+        !
+        """)
+
+    def test_ix_ospfv2_stub_set_false(self) -> None:
+        """A stub area with stub set false gets "no area N stub" (#173)."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        areas = [
+            {"area_id": "1", "stub": {"set": False}},
+            {"area_id": "2", "stub": {"set": False, "no_summary": False}},
+        ]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": self._process(areas=areas), "state": state})
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=["ip router ospf 99", "no area 1 stub", "no area 2 stub"],
+                )
+
+    def test_ix_ospfv2_stub_false_normal_area(self) -> None:
+        """A normal area with stub set false or only no_summary false is kept (#173)."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+            !
+            """)
+        for stub in ({"set": False}, {"no_summary": False}):
+            areas = [{"area_id": "1", "stub": stub}]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(stub=stub, state=state):
+                    set_module_args(
+                        {"config": self._process(areas=areas), "state": state},
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_stub_set_false_default_cost(self) -> None:
+        """Stub set false removes the stub setting with the default cost (#173).
+
+        "no area 1 stub" also removes the default cost, so merged sends only
+        that, and does not fail for the default cost of the device.
+        """
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 1 stub
+              area 1 default-cost 5
+            !
+            """)
+        areas = [{"area_id": "1", "stub": {"set": False}}]
+        expected = {
+            "merged": ["ip router ospf 99", "no area 1 stub"],
+            "replaced": [
+                "ip router ospf 99",
+                "no area 1 stub",
+                "no area 1 default-cost 5",
+            ],
+        }
+        for state, commands in expected.items():
+            with self.subTest(state=state):
+                set_module_args({"config": self._process(areas=areas), "state": state})
+                self.execute_module(changed=True, sort=False, commands=commands)
+        areas = [{"area_id": "1", "stub": {"set": False}, "default_cost": 5}]
+        for state in expected:
+            with self.subTest(state=state, default_cost=5):
+                set_module_args({"config": self._process(areas=areas), "state": state})
+                result = self.execute_module(failed=True)
+                assert "process 99 area 1: default_cost" in result["msg"]
+
+    def test_ix_ospfv2_stub_no_summary_false_only(self) -> None:
+        """Stub with only no_summary false is the same as no stub (#173)."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        areas = [
+            {"area_id": "1", "stub": {"no_summary": False}},
+            {"area_id": "2", "stub": {"no_summary": False}},
+        ]
+        expected = {
+            "merged": [],
+            "replaced": ["ip router ospf 99", "no area 1 stub", "no area 2 stub"],
+            "overridden": ["ip router ospf 99", "no area 1 stub", "no area 2 stub"],
+        }
+        for state, commands in expected.items():
+            with self.subTest(state=state):
+                set_module_args({"config": self._process(areas=areas), "state": state})
+                self.execute_module(
+                    changed=bool(commands),
+                    sort=False,
+                    commands=commands,
+                )
+
+    def test_ix_ospfv2_stub_removes_no_summary(self) -> None:
+        """Replaced removes no-summary with "area N stub"; merged keeps it."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        for stub in ({"set": True}, {"set": True, "no_summary": False}):
+            areas = [
+                {"area_id": "1", "stub": {"set": True}},
+                {"area_id": "2", "stub": stub},
+            ]
+            expected = {
+                "merged": [],
+                "replaced": ["ip router ospf 99", "area 2 stub"],
+            }
+            for state, commands in expected.items():
+                with self.subTest(stub=stub, state=state):
+                    set_module_args(
+                        {"config": self._process(areas=areas), "state": state},
+                    )
+                    self.execute_module(changed=bool(commands), commands=commands)
+
+    def test_ix_ospfv2_stub_set_false_no_summary_true_fails(self) -> None:
+        """Stub set false with no_summary true fails before sending (#173)."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        areas = [{"area_id": "2", "stub": {"set": False, "no_summary": True}}]
+        for state in ("merged", "replaced", "overridden", "rendered"):
+            with self.subTest(state=state):
+                set_module_args({"config": self._process(areas=areas), "state": state})
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "process 99 area 2: stub.no_summary true makes the area a stub "
+                    "area, so it cannot be used with stub.set false"
+                )
+
     def test_ix_ospfv2_default_cost_needs_stub(self) -> None:
         """default_cost of a normal area or an NSSA fails before sending (#142)."""
         self.execute_show_command.return_value = dedent("""\
@@ -1287,6 +1414,10 @@ class TestIxOspfv2Module(TestIxModule):
             """)
         areas = {
             "normal area": ({"area_id": "1", "default_cost": 5}, "normal area"),
+            "stub set false": (
+                {"area_id": "1", "default_cost": 5, "stub": {"set": False}},
+                "normal area",
+            ),
             "nssa": (
                 {"area_id": "1", "default_cost": 5, "nssa": {"translate": True}},
                 "use nssa.default_metric",
@@ -1320,6 +1451,32 @@ class TestIxOspfv2Module(TestIxModule):
             changed=True,
             commands=["ip router ospf 99", "area 1 default-cost 5"],
         )
+
+    def test_ix_ospfv2_default_cost_merged_nssa_set_false(self) -> None:
+        """Merged checks default_cost on the area after nssa.set false removes the NSSA.
+
+        The area is an NSSA on the device, and want makes it a normal area,
+        so the reason is the one for a normal area (#142, #168, #173).
+        """
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 1
+              area 1 nssa
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._process(
+                    areas=[
+                        {"area_id": "1", "default_cost": 5, "nssa": {"set": False}},
+                    ],
+                ),
+                "state": "merged",
+            },
+        )
+        result = self.execute_module(failed=True)
+        assert "process 99 area 1: default_cost" in result["msg"]
+        assert "normal area" in result["msg"]
 
     def test_ix_ospfv2_deleted_ignores_default_cost(self) -> None:
         """Deleted does not check default_cost; it removes the process."""

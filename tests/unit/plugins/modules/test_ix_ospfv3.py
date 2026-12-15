@@ -802,6 +802,128 @@ class TestIxOspfv3Module(TestIxModule):
                     )
                     self.execute_module(changed=False, commands=[])
 
+    def test_ix_ospfv3_stub_set_false(self) -> None:
+        """A stub area with stub set false gets "no area N stub" (#173).
+
+        "no area 2 stub no-summary" would remove only the no-summary.
+        """
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        areas = [
+            {"area_id": "1", "stub": {"set": False}},
+            {"area_id": "2", "stub": {"set": False, "no_summary": False}},
+        ]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(router_id="10.255.0.1", areas=areas),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "ipv6 router ospf 99",
+                        "no area 1 stub",
+                        "no area 2 stub",
+                    ],
+                )
+
+    def test_ix_ospfv3_stub_false_normal_area(self) -> None:
+        """A normal area with stub set false or only no_summary false is kept (#173)."""
+        self.execute_show_command.return_value = dedent("""\
+            ipv6 router ospf 99
+              area 1
+              router-id 10.255.0.1
+            !
+            """)
+        for stub in ({"set": False}, {"no_summary": False}):
+            areas = [{"area_id": "1", "stub": stub}]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(stub=stub, state=state):
+                    set_module_args(
+                        {
+                            "config": self._process(
+                                router_id="10.255.0.1",
+                                areas=areas,
+                            ),
+                            "state": state,
+                        },
+                    )
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv3_stub_no_summary_false_only(self) -> None:
+        """Stub with only no_summary false is the same as no stub (#173)."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        areas = [
+            {"area_id": "1", "stub": {"no_summary": False}},
+            {"area_id": "2", "stub": {"no_summary": False}},
+        ]
+        removed = ["ipv6 router ospf 99", "no area 1 stub", "no area 2 stub"]
+        expected = {"merged": [], "replaced": removed, "overridden": removed}
+        for state, commands in expected.items():
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(router_id="10.255.0.1", areas=areas),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=bool(commands),
+                    sort=False,
+                    commands=commands,
+                )
+
+    def test_ix_ospfv3_stub_removes_no_summary(self) -> None:
+        """Replaced removes no-summary with "no area N stub no-summary"; merged keeps it.
+
+        For OSPFv3, IX keeps the no-summary of a stub area that is set again
+        with "area 2 stub".
+        """
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        for stub in ({"set": True}, {"set": True, "no_summary": False}):
+            areas = [
+                {"area_id": "1", "stub": {"set": True}},
+                {"area_id": "2", "stub": stub},
+            ]
+            expected = {
+                "merged": [],
+                "replaced": ["ipv6 router ospf 99", "no area 2 stub no-summary"],
+                "overridden": ["ipv6 router ospf 99", "no area 2 stub no-summary"],
+            }
+            for state, commands in expected.items():
+                with self.subTest(stub=stub, state=state):
+                    set_module_args(
+                        {
+                            "config": self._process(
+                                router_id="10.255.0.1",
+                                areas=areas,
+                            ),
+                            "state": state,
+                        },
+                    )
+                    self.execute_module(changed=bool(commands), commands=commands)
+
+    def test_ix_ospfv3_stub_set_false_no_summary_true_fails(self) -> None:
+        """Stub set false with no_summary true fails before sending (#173)."""
+        self.execute_show_command.return_value = self.STUB_CONFIG
+        areas = [{"area_id": "2", "stub": {"set": False, "no_summary": True}}]
+        for state in ("merged", "replaced", "overridden", "rendered"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(router_id="10.255.0.1", areas=areas),
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "process 99 area 2: stub.no_summary true makes the area a stub "
+                    "area, so it cannot be used with stub.set false"
+                )
+
     def test_ix_ospfv3_route_map_literal_like(self) -> None:
         """A route-map name that Python reads as a value is read as written (#150)."""
         for name in LITERAL_LIKE_NAMES:

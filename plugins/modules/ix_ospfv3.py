@@ -92,12 +92,20 @@ options:
                 type: dict
                 suboptions:
                   set:
-                    description: Enable a stub area
+                    description:
+                      - C(true) makes the area a stub area.
+                      - C(false) makes it a normal area. For a stub area, the
+                        module sends C(no area N stub), which also removes the
+                        no-summary of the area.
                     type: bool
                   no_summary:
                     description:
                       - Do not send summary LSA to stub area
-                      - C(true) also makes the area a stub area, as I(set) does.
+                      - C(true) also makes the area a stub area, as I(set) does,
+                        so it cannot be used with I(set=false).
+                      - C(false) is the same as leaving it out. It does not make
+                        the area a stub area, and with I(state=merged) the area
+                        keeps the no-summary of the device.
                     type: bool
           distance:
             description:
