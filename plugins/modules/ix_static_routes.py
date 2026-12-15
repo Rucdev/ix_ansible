@@ -67,6 +67,14 @@ options:
               dest:
                 description:
                   - Destination prefix, for example C(192.0.2.0/24), or C(default).
+                  - Write an IPv6 prefix in the form that IX shows, such as
+                    C(2001:db8:100::/48) rather than C(2001:DB8:100::/48),
+                    C(2001:db8:100:0::/48) or C(2001:db8:100::1/48). IX writes it in
+                    lower case, shortens the zeros and clears the host bits, so with
+                    another form I(state=merged) and I(state=replaced) send the route
+                    on every run, I(state=overridden) removes the route on every other
+                    run, and I(state=deleted) does not find the route and removes
+                    nothing.
                 type: str
                 required: true
               next_hops:

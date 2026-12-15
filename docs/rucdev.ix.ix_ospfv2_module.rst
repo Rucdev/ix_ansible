@@ -100,6 +100,7 @@ Parameters
                 </td>
                 <td>
                         <div>The Area ID (0-4294967295 or A.B.C.D)</div>
+                        <div>IX takes the two forms of an area ID, such as <code>1</code> and <code>0.0.0.1</code>, as one area. Write an area ID in the form that the running-config shows, and use the same form in <em>areas</em> and <em>network</em>. With another form, <em>state=replaced</em> and <em>state=overridden</em> set the area and then remove it with <code>no area</code> in the old form, so the area is gone until the next run.</div>
                 </td>
             </tr>
             <tr>
@@ -308,6 +309,7 @@ Parameters
                 </td>
                 <td>
                         <div>IP address range (A.B.C.D/&lt;0-32&gt;)</div>
+                        <div>Write the prefix with the host bits zero, such as <code>10.98.0.0/16</code> rather than <code>10.98.0.1/16</code>. IX clears the host bits, so with another form <em>state=merged</em> sends the range on every run, and <em>state=replaced</em> and <em>state=overridden</em> remove the range on every other run.</div>
                 </td>
             </tr>
             <tr>
@@ -813,6 +815,7 @@ Parameters
                 </td>
                 <td>
                         <div>Name of the list for distribute</div>
+                        <div>IX shows a route-map name in lower case. Write it in lower case, such as <code>rm1</code> rather than <code>RM1</code>. With another case, <em>state=merged</em>, <em>state=replaced</em> and <em>state=overridden</em> send it on every run.</div>
                 </td>
             </tr>
             <tr>
@@ -872,6 +875,7 @@ Parameters
                 </td>
                 <td>
                         <div>Network number</div>
+                        <div>Write the address with the host bits zero, such as <code>10.99.0.0/24</code> rather than <code>10.99.0.1/24</code>. IX clears the host bits, so with another form the next run sends the network again and fails with <code>% This network is already registered.</code></div>
                 </td>
             </tr>
             <tr>
@@ -890,6 +894,7 @@ Parameters
                 </td>
                 <td>
                         <div>Set the OSPF area ID</div>
+                        <div>IX takes <code>1</code> and <code>0.0.0.1</code> as one area (see <em>areas[].area_id</em>). Write the area ID in the form that the <code>area</code> line of the running-config shows. With another form, <em>state=replaced</em> and <em>state=overridden</em> can fail with <code>% Area contains some interfaces or virtual-links.</code></div>
                 </td>
             </tr>
 
@@ -1063,6 +1068,7 @@ Parameters
                 </td>
                 <td>
                         <div>Route-map reference name</div>
+                        <div>IX shows a route-map name in lower case. Write it in lower case, such as <code>rm1</code> rather than <code>RM1</code>. With another case, <em>state=merged</em>, <em>state=replaced</em> and <em>state=overridden</em> send it on every run.</div>
                 </td>
             </tr>
 
@@ -1272,6 +1278,7 @@ Notes
    - Tested against NEC IX version 10.10.29 on IX 2215 (nssa_ranges).
    - Write interface names as the running-config shows them, such as ``GigaEthernet1.0``. The module fails when the type in a name is written in another case, such as ``gigaethernet1.0``.
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so *state=merged* sends the configuration on every run, and *state=replaced* and *state=overridden* can remove it.
+   - IX shows some values in its own form, and the module compares values as written. Write route-map names, prefixes and area IDs as the running-config shows them. The descriptions of those options tell what happens otherwise.
 
 
 

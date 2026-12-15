@@ -123,6 +123,7 @@ Parameters
                 </td>
                 <td>
                         <div>Destination prefix, for example <code>192.0.2.0/24</code>, or <code>default</code>.</div>
+                        <div>Write an IPv6 prefix in the form that IX shows, such as <code>2001:db8:100::/48</code> rather than <code>2001:DB8:100::/48</code>, <code>2001:db8:100:0::/48</code> or <code>2001:db8:100::1/48</code>. IX writes it in lower case, shortens the zeros and clears the host bits, so with another form <em>state=merged</em> and <em>state=replaced</em> send the route on every run, <em>state=overridden</em> removes the route on every other run, and <em>state=deleted</em> does not find the route and removes nothing.</div>
                 </td>
             </tr>
             <tr>
