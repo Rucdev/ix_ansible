@@ -247,7 +247,10 @@ class TestIxInterfacesModule(TestIxModule):
             "1 # to core",
         ):
             with self.subTest(description=description):
-                config = f"interface GigaEthernet2.0\n  description {description}\n!\n"
+                config = (
+                    f"interface GigaEthernet2.0\n  description {description}\n"
+                    "  no shutdown\n!\n"
+                )
                 set_module_args({"running_config": config, "state": "parsed"})
                 result = self.execute_module(changed=False)
                 assert result["parsed"] == [
@@ -268,3 +271,197 @@ class TestIxInterfacesModule(TestIxModule):
                     },
                 )
                 self.execute_module(changed=False, commands=[])
+
+    # Every interface with an administrative state shows "shutdown" or "no
+    # shutdown"; Loopback0.0 and Null0.0 show neither (IX2215 10.11.18).
+    # GigaEthernet1.0 shows neither too, so that the tests check what the
+    # running-config shows, not the interface name (#167).
+    NO_STATE_LINE_CONFIG = dedent("""\
+        interface GigaEthernet0.0
+          ip address 192.168.1.1/24
+          no shutdown
+        !
+        interface GigaEthernet1.0
+          description no state line
+          no ip address
+        !
+        interface GigaEthernet2.0
+          description down
+          no ip address
+          shutdown
+        !
+        interface Loopback0.0
+          description lo
+          no ip address
+        !
+        interface Null0.0
+          no ip address
+        !
+        """)
+
+    def test_ix_interfaces_no_state_line_gathered(self) -> None:
+        """Gathered leaves out enabled for an interface without a state line (#167)."""
+        self.get_data.return_value = self.NO_STATE_LINE_CONFIG
+        for state in ("gathered", "parsed"):
+            with self.subTest(state=state):
+                args = {"state": state}
+                if state == "parsed":
+                    args["running_config"] = self.NO_STATE_LINE_CONFIG
+                set_module_args(args)
+                result = self.execute_module(changed=False)
+                assert result[state] == [
+                    {"name": "GigaEthernet0.0", "enabled": True},
+                    {"name": "GigaEthernet1.0", "description": "no state line"},
+                    {
+                        "name": "GigaEthernet2.0",
+                        "description": "down",
+                        "enabled": False,
+                    },
+                    {"name": "Loopback0.0", "description": "lo"},
+                    {"name": "Null0.0"},
+                ]
+
+    def test_ix_interfaces_no_state_line_deleted(self) -> None:
+        """Deleted shuts down only an interface that shows no shutdown (#167)."""
+        self.get_data.return_value = self.NO_STATE_LINE_CONFIG
+        set_module_args({"state": "deleted"})
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "interface GigaEthernet0.0",
+                "shutdown",
+                "interface GigaEthernet1.0",
+                "no description no state line",
+                "interface GigaEthernet2.0",
+                "no description down",
+                "interface Loopback0.0",
+                "no description lo",
+            ],
+        )
+
+    def test_ix_interfaces_no_state_line_deleted_one(self) -> None:
+        """Deleted of an interface without a state line sends no shutdown (#167)."""
+        configs = {
+            "with description": (
+                self.NO_STATE_LINE_CONFIG,
+                ["interface Loopback0.0", "no description lo"],
+            ),
+            "second run": (
+                self.NO_STATE_LINE_CONFIG.replace("  description lo\n", ""),
+                [],
+            ),
+        }
+        for name, (config, commands) in configs.items():
+            with self.subTest(run=name):
+                self.get_data.return_value = config
+                set_module_args(
+                    {"config": [{"name": "Loopback0.0"}], "state": "deleted"},
+                )
+                self.execute_module(
+                    changed=bool(commands),
+                    sort=False,
+                    commands=commands,
+                )
+
+    def test_ix_interfaces_no_state_line_overridden(self) -> None:
+        """Overridden sends no shutdown to an interface without a state line (#167)."""
+        self.get_data.return_value = self.NO_STATE_LINE_CONFIG
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet0.0"}],
+                "state": "overridden",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "interface GigaEthernet1.0",
+                "no description no state line",
+                "interface GigaEthernet2.0",
+                "no description down",
+                "interface Loopback0.0",
+                "no description lo",
+            ],
+        )
+
+    def test_ix_interfaces_no_state_line_enabled_true(self) -> None:
+        """An enabled true, given or the default, sends nothing without a state line (#167)."""
+        self.get_data.return_value = self.NO_STATE_LINE_CONFIG
+        written = {
+            "default": [
+                {"name": "GigaEthernet1.0", "description": "no state line"},
+                {"name": "Loopback0.0", "description": "lo"},
+                {"name": "Null0.0"},
+            ],
+            "given": [
+                {
+                    "name": "GigaEthernet1.0",
+                    "description": "no state line",
+                    "enabled": True,
+                },
+                {"name": "Loopback0.0", "description": "lo", "enabled": True},
+                {"name": "Null0.0", "enabled": True},
+            ],
+        }
+        for name, config in written.items():
+            for state in ("merged", "replaced"):
+                with self.subTest(written=name, state=state):
+                    set_module_args({"config": config, "state": state})
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_interfaces_no_state_line_enabled_false(self) -> None:
+        """An enabled false sends shutdown even without a state line (#167).
+
+        IX rejects it for Loopback and Null, and that rejection fails the task.
+        """
+        self.get_data.return_value = self.NO_STATE_LINE_CONFIG
+        for state in ("merged", "replaced"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "Loopback0.0",
+                                "description": "lo",
+                                "enabled": False,
+                            },
+                        ],
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=["interface Loopback0.0", "shutdown"],
+                )
+
+    def test_ix_interfaces_no_state_line_gathered_round_trip(self) -> None:
+        """Feeding gathered back to replaced and overridden sends nothing (#167)."""
+        self.get_data.return_value = self.NO_STATE_LINE_CONFIG
+        set_module_args({"state": "gathered"})
+        gathered = self.execute_module(changed=False)["gathered"]
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args({"config": gathered, "state": state})
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_interfaces_new_interface_enabled(self) -> None:
+        """An interface not in the running-config still gets no shutdown (#167).
+
+        IX creates a new Tunnel or GigaEthernet sub-interface shut down, so
+        only an interface that the running-config shows without a state line
+        is left alone.
+        """
+        self.get_data.return_value = self.NO_STATE_LINE_CONFIG
+        set_module_args(
+            {
+                "config": [{"name": "Tunnel0.0", "description": "new"}],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=["interface Tunnel0.0", "description new", "no shutdown"],
+        )

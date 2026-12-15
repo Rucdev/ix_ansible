@@ -86,7 +86,8 @@ Parameters
                 <td>
                         <div>Administrative state of the interface.</div>
                         <div>Set the value to <code>true</code> to administratively enable the interface or <code>false</code> to disable it.</div>
-                        <div><em>state=deleted</em>, and <em>state=overridden</em> for the interfaces that are not in <em>config</em>, shut the interface down (<code>shutdown</code>), as <span class='module'>cisco.ios.ios_interfaces</span> does. Give the interface that you reach the device through in <em>config</em> of <em>state=overridden</em>.</div>
+                        <div><em>state=deleted</em>, and <em>state=overridden</em> for the interfaces that are not in <em>config</em>, shut the interface down (<code>shutdown</code>) if the running-config shows <code>no shutdown</code> for it, as <span class='module'>cisco.ios.ios_interfaces</span> does. Give the interface that you reach the device through in <em>config</em> of <em>state=overridden</em>.</div>
+                        <div>Some interfaces, such as Loopback and Null, show neither <code>shutdown</code> nor <code>no shutdown</code> in the running-config, and IX rejects both for them. For such an interface, <code>true</code> (also the default) sends nothing, and <code>false</code> sends <code>shutdown</code>, so IX&#x27;s rejection fails the task. The module does not return <em>enabled</em> for such an interface, for example with <em>state=gathered</em>.</div>
                 </td>
             </tr>
             <tr>
@@ -214,8 +215,10 @@ Examples
     # Using overridden
 
     # overridden removes the description of every interface that is not in config
-    # and shuts it down. Give the interface that you reach the device through
-    # (here GigaEthernet0.0), or the task shuts it down.
+    # and shuts it down if it shows "no shutdown". Give the interface that you reach
+    # the device through (here GigaEthernet0.0), or the task shuts it down.
+    # Loopback0.0 shows neither "shutdown" nor "no shutdown", so it only loses its
+    # description.
 
     # Before state:
     # -------------
@@ -231,6 +234,10 @@ Examples
     # interface GigaEthernet2.0
     #   no ip address
     #   shutdown
+    # !
+    # interface Loopback0.0
+    #   description Router ID
+    #   ip address 10.255.0.1/32
 
     - name: Override the configuration of every interface
       rucdev.ix.ix_interfaces:
@@ -245,6 +252,8 @@ Examples
     # - interface GigaEthernet1.0
     # - no description Uplink
     # - shutdown
+    # - interface Loopback0.0
+    # - no description Router ID
     # - interface GigaEthernet2.0
     # - description Configured by Ansible
     # - no shutdown
@@ -283,18 +292,22 @@ Examples
     #   description Configured by Ansible
     #   no ip address
     #   shutdown
+    # !
+    # interface Loopback0.0
+    #   no ip address
 
     - name: Gather the configuration of the interfaces
       rucdev.ix.ix_interfaces:
         state: gathered
 
-    # Task Output:
+    # Task Output (Loopback0.0 shows neither "shutdown" nor "no shutdown"):
     # gathered:
     #   - name: GigaEthernet0.0
     #     enabled: true
     #   - name: GigaEthernet2.0
     #     description: Configured by Ansible
     #     enabled: false
+    #   - name: Loopback0.0
 
     # Using rendered
 

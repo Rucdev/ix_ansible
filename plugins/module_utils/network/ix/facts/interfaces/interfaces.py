@@ -91,6 +91,12 @@ class InterfacesFacts:
             key=lambda k, sk="name": k[sk],
         )
 
+        # IX shows "shutdown" or "no shutdown" for every interface with an
+        # administrative state and neither for Loopback and Null (IX2215
+        # 10.11.18). The argspec default of enabled must not fill it in for
+        # an interface that shows neither line.
+        without_state = {obj["name"] for obj in objs if "enabled" not in obj}
+
         ansible_facts["ansible_network_resources"].pop("interfaces", None)
         facts = {"interfaces": []}
         params = utils.remove_empties(
@@ -100,6 +106,9 @@ class InterfacesFacts:
                 redact=True,
             ),
         )
+        for entry in params.get("config", []):
+            if entry["name"] in without_state:
+                del entry["enabled"]
 
         facts["interfaces"] = params.get("config", [])
         ansible_facts["ansible_network_resources"].update(facts)
