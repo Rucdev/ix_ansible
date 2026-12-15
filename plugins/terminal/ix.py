@@ -36,6 +36,9 @@ class TerminalModule(TerminalBase):
         re.compile(rb"% Inconsistent address and mask"),
         re.compile(rb"% Invalid destination prefix"),
         re.compile(rb"% Invalid nexthop address"),
+        # prefix length 0 in "ipv6 address" and "no ipv6 address" (IX2215
+        # 10.11.18): "% Invalid prefix length; must be in range from 1 to 128."
+        re.compile(rb"% Invalid prefix length;"),
         # an IPv6 address that clashes with one already assigned (IX2215
         # 10.11.18): the same address on the interface, even with another
         # prefix length or anycast, or on another interface, and the same
