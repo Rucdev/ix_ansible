@@ -168,7 +168,18 @@ options:
                     description: Opposite address of the virtual link
                     type: str
                   authentication:
-                    description: Virtual link authentication
+                    description:
+                      - Virtual link authentication
+                      - The values must fit I(auth_type). I(auth_type=text) needs
+                        I(text_password), and I(auth_type=message-digest) needs
+                        I(message_digest_key_id) and I(message_digest_password).
+                        These values cannot be given with another I(auth_type) or
+                        without I(auth_type). The module fails before sending anything
+                        when the values do not fit.
+                      - IX also takes C(authentication) and C(authentication message-digest)
+                        without a key, but the module does not send them. A
+                        virtual-link set that way on the device is gathered with only
+                        I(auth_type), and giving that back to the module fails.
                     type: dict
                     suboptions:
                       set:
@@ -178,7 +189,8 @@ options:
                             link again without it, also with I(state=merged). It cannot
                             be given with another option of I(authentication).
                           - C(true) is the same as leaving it out, and needs
-                            I(auth_type). The module does not return I(set).
+                            I(auth_type) and its values. The module does not return
+                            I(set).
                         type: bool
                       auth_type:
                         description:
@@ -192,13 +204,21 @@ options:
                           - "text"
                           - "message-digest"
                       text_password:
-                        description: Authentication text password
+                        description:
+                          - Authentication text password
+                          - Required with I(auth_type=text), and can be used only with it.
                         type: str
                       message_digest_key_id:
-                        description: Message digest key id(1~255)
+                        description:
+                          - Message digest key id(1~255)
+                          - Required with I(auth_type=message-digest), and can be used
+                            only with it.
                         type: int
                       message_digest_password:
-                        description: Message digest password
+                        description:
+                          - Message digest password
+                          - Required with I(auth_type=message-digest), and can be used
+                            only with it.
                         type: str
                   dead_interval:
                     description: Dead interval (seconds)
