@@ -161,14 +161,26 @@ options:
                     description: Virtual link authentication
                     type: dict
                     suboptions:
+                      set:
+                        description:
+                          - C(false) means that the virtual link has no authentication.
+                            If it has one on the device, the module sends the virtual
+                            link again without it, also with I(state=merged). It cannot
+                            be given with another option of I(authentication).
+                          - C(true) is the same as leaving it out, and needs
+                            I(auth_type). The module does not return I(set).
+                        type: bool
                       auth_type:
-                        description: Virtual link authentication type
+                        description:
+                          - Virtual link authentication type
+                          - C(null) is not a choice. IX accepts C(authentication null) for a
+                            virtual link, but does not show it in the running-config (the
+                            same as no authentication), so it could never be idempotent. To
+                            turn authentication off, use I(set=false).
                         type: str
-                        default: "null"
                         choices:
                           - "text"
                           - "message-digest"
-                          - "null"
                       text_password:
                         description: Authentication text password
                         type: str

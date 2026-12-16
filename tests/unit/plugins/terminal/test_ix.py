@@ -94,6 +94,11 @@ REJECTED = {
         b"% 10.99.0.5 is assigned as primary address on BRI0.0\r\n"
         b"IX3(config-BRI0.0)# "
     ),
+    # "no area 0" while a virtual-link exists
+    "backbone_area_with_virtual_link": (
+        b"no area 0\r\n% Backbone area cannot be deleted, remove virtual-link first.\r\n"
+        b"IX2(config-ospfv2-91)# "
+    ),
     "invalid_command": (
         b"show nonexistent\r\n% nonexistent  -- Invalid command.\r\nIX2(config)# "
     ),
@@ -102,6 +107,7 @@ REJECTED = {
 # Responses to accepted lines, received the same way.
 ACCEPTED = {
     "ip_mtu": b"ip mtu 1400\r\nIX2(config-GigaEthernet2.0)# ",
+    "no_area_0": b"no area 0\r\nIX2(config-ospfv2-91)# ",
     "ip_address_secondary": b"ip address 10.99.0.5/30 secondary\r\nIX3(config-BRI0.0)# ",
     "description": b"description uplink to core\r\nIX2(config-GigaEthernet2.0)# ",
     "ip_address_31": b"ip address 10.99.0.1/31\r\nIX3(config-BRI0.0)# ",

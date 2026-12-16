@@ -81,13 +81,12 @@ class Ospfv2Args:
                                         "authentication": {
                                             "type": "dict",
                                             "options": {
+                                                "set": {"type": "bool"},
                                                 "auth_type": {
                                                     "type": "str",
-                                                    "default": "null",
                                                     "choices": [
                                                         "text",
                                                         "message-digest",
-                                                        "null",
                                                     ],
                                                 },
                                                 "text_password": {
