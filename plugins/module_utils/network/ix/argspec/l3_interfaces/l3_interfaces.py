@@ -45,6 +45,13 @@ class L3InterfacesArgs:
                         },
                         "mtu": {"type": "int"},
                         "secondary": {"type": "bool"},
+                        "source_interface": {
+                            "type": "dict",
+                            "options": {
+                                "name": {"type": "str"},
+                                "set": {"type": "bool"},
+                            },
+                        },
                     },
                 },
                 "ipv6": {
