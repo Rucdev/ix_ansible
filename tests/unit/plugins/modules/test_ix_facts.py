@@ -46,6 +46,12 @@ RUNNING_CONFIG = dedent("""\
       ip ospf cost 10
       no shutdown
     !
+    interface Tunnel0.0
+      tunnel mode gre ip
+      tunnel destination 198.51.100.2
+      no ip address
+      shutdown
+    !
     """)
 
 ALL_RESOURCES = sorted(FACT_RESOURCE_SUBSETS)

@@ -47,7 +47,7 @@ Parameters
                 </td>
                 <td>
                         <div>The resources to collect facts for, or <code>all</code> for every resource.</div>
-                        <div>The resources are <code>device</code>, <code>hostname</code>, <code>interfaces</code>, <code>l3_interfaces</code>, <code>ospf_interfaces</code>, <code>ospfv2</code>, <code>ospfv3</code> and <code>static_routes</code>. Any other name fails.</div>
+                        <div>The resources are <code>device</code>, <code>hostname</code>, <code>interfaces</code>, <code>l3_interfaces</code>, <code>ospf_interfaces</code>, <code>ospfv2</code>, <code>ospfv3</code>, <code>static_routes</code> and <code>tunnels</code>. Any other name fails.</div>
                         <div>A value with an initial <code>!</code> excludes that resource, for example <code>!interfaces</code>. When every value is an exclusion, the other resources are collected.</div>
                 </td>
             </tr>
