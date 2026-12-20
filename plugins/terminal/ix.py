@@ -67,6 +67,8 @@ class TerminalModule(TerminalBase):
         re.compile(rb"% Area not found."),
         re.compile(rb"% Area is a stub area or nssa, so virtual links are not allowed"),
         re.compile(rb"% Area contains some interfaces or virtual-links."),
+        # "no area 0" while a virtual-link exists (IX2215 10.11.18)
+        re.compile(rb"% Backbone area cannot be deleted"),
         re.compile(rb"% Same instance ID is already used."),
     ]
 

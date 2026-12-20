@@ -38,6 +38,11 @@ if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
 
+def _is_backbone(area_id: str) -> bool:
+    """Return whether area_id is the backbone area, as "0" or as "0.0.0.0"."""
+    return all(part.isdigit() and int(part) == 0 for part in area_id.split("."))
+
+
 class Ospfv2(ResourceModule):
     """The ix_ospfv2 config class."""
 
@@ -75,6 +80,7 @@ class Ospfv2(ResourceModule):
     def generate_commands(self) -> None:
         """Generate the commands to send based on want, have and the state."""
         self._validate_nssa_set()
+        self._validate_virtual_link_auth_set()
         self._validate_interface_names()
         if self.state != "deleted":
             self._validate_stub()
@@ -95,6 +101,7 @@ class Ospfv2(ResourceModule):
         if self.state != "deleted":
             # have has the form of the parser already
             self._normalize_nssa(wantd)
+            self._normalize_virtual_link_auth(wantd)
             self._validate_default_cost(wantd, want_costs)
 
         # if state is deleted, empty out wantd and set haved to wantd
@@ -140,6 +147,28 @@ class Ospfv2(ResourceModule):
                     self._module.fail_json(
                         msg=f"process {proc['process_id']} area {area.get('area_id')}: "
                         f"nssa.set false cannot be given with {', '.join(sorted(options))}",
+                    )
+
+    def _validate_virtual_link_auth_set(self) -> None:
+        """Fail if set of a virtual-link authentication does not fit its options.
+
+        set false means the virtual-link has no authentication, and any other
+        option gives it one. set true needs the auth_type to send.
+        """
+        for proc in (self.want or {}).get("processes", []):
+            for area in proc.get("areas", []):
+                for link in area.get("virtual_links", []):
+                    auth = link.get("authentication") or {}
+                    options = sorted(key for key in auth if key != "set")
+                    if auth.get("set") is False and options:
+                        reason = f"set false cannot be given with {', '.join(options)}"
+                    elif auth.get("set") and "auth_type" not in auth:
+                        reason = "set true needs auth_type"
+                    else:
+                        continue
+                    self._module.fail_json(
+                        msg=f"process {proc['process_id']} area {area.get('area_id')} "
+                        f"virtual-link {link.get('address')}: authentication.{reason}",
                     )
 
     def _validate_stub(self) -> None:
@@ -263,9 +292,20 @@ class Ospfv2(ResourceModule):
         # "no area N" while a network uses it ("Area contains some interfaces
         # or virtual-links."), so such an area is kept without its options.
         in_use = {entry.get("area") for entry in want.get("network", {}).values()}
+        # IX also adds the backbone area for a virtual-link, and rejects "no
+        # area 0" while one exists ("Backbone area cannot be deleted, remove
+        # virtual-link first."). It shows the area as "area 0", or as "area
+        # 0.0.0.0" when it was given so.
+        if any(entry.get("virtual_links") for entry in wareas.values()):
+            in_use.update(name for name in hareas if _is_backbone(name))
         for name, entry in wareas.items():
             self._area_compare(want=entry, have=hareas.pop(name, {}))
-        for name, entry in hareas.items():
+        # The areas with virtual-links go first, so that their virtual-links
+        # are removed before "no area 0" of the backbone area.
+        for name, entry in sorted(
+            hareas.items(),
+            key=lambda item: not item[1].get("virtual_links"),
+        ):
             if name in in_use:
                 self._area_compare(want={"area_id": name}, have=entry)
             else:
@@ -386,6 +426,23 @@ class Ospfv2(ResourceModule):
                     if key != "set" and value is not False
                 }
                 area["nssa"] = {"set": True, **options}
+
+    @staticmethod
+    def _normalize_virtual_link_auth(processes: dict) -> None:
+        """Give authentication the form the parser returns, which has no set.
+
+        set false means no authentication, so authentication is dropped; in
+        merged this happens after want is merged onto have, so the
+        authentication of the device is removed. A virtual-link line replaces
+        all the options of the virtual-link, so the line without
+        authentication is enough to remove it. "no area N virtual-link X
+        authentication" would remove the whole virtual-link.
+        """
+        for proc in processes.values():
+            for area in proc.get("areas", {}).values():
+                for link in area.get("virtual_links", {}).values():
+                    if link.get("authentication", {}).pop("set", None) is False:
+                        del link["authentication"]
 
     @staticmethod
     def _normalize_stub(area: dict) -> None:
