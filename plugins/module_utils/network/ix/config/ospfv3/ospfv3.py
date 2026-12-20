@@ -31,11 +31,22 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.
     Ospfv3Template,
 )
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    remove_defaults,
     validate_interface_name,
 )
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
+
+# IX does not show these settings with their default value (verified on
+# IX2215 10.11.17), so a value equal to the default is the same as not
+# specifying it, as in ix_static_routes. To go back to the default, use
+# replaced/overridden (merged keeps the device's current value for settings
+# that are not specified).
+AREA_DEFAULTS = {"default_cost": 1}
+# IX shows "distance" with the distances that are not 110 only, and no line
+# when all of them are 110. The facts fill the missing distances with 110.
+DEFAULT_DISTANCE = 110
 
 
 class Ospfv3(ResourceModule):
@@ -75,6 +86,7 @@ class Ospfv3(ResourceModule):
             self._validate_stub()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
+        self._remove_defaults(wantd)
 
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":
@@ -138,6 +150,18 @@ class Ospfv3(ResourceModule):
         if processes:
             self._list_to_dict(processes)
         return processes
+
+    @staticmethod
+    def _remove_defaults(processes: dict) -> None:
+        """Remove the settings that have the default value IX does not show."""
+        for proc in processes.values():
+            distance = proc.get("distance")
+            if distance and all(
+                value == DEFAULT_DISTANCE for value in distance.values()
+            ):
+                del proc["distance"]
+            for area in proc.get("areas", {}).values():
+                remove_defaults(area, AREA_DEFAULTS)
 
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""

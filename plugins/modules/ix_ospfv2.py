@@ -27,6 +27,15 @@ notes:
   - IX shows some values in its own form, and the module compares values as
     written. Write route-map names, prefixes and area IDs as the running-config
     shows them. The descriptions of those options tell what happens otherwise.
+  - B(Default values are treated as not specified.) IX does not show
+    C(area <area_id> default-cost 1), C(default-metric 1) or a C(distance) line
+    whose four distances are all 110 in the running-config, so
+    I(areas[].default_cost=1), I(default_metric=1) and a I(distance) with all
+    four values 110 are ignored, the same as leaving them out.
+  - With I(state=merged), options that are not specified keep the value
+    currently on the device, so I(state=merged) cannot set these options back
+    to their defaults. Use I(state=replaced) or I(state=overridden) and leave
+    the option out.
 options:
   config:
     description: A dictionary of OSPF options.
@@ -70,6 +79,7 @@ options:
                     fails otherwise. IX does not keep the default cost of a
                     normal area, and for an NSSA it sets the I(nssa.default_metric)
                     instead, so use that for an NSSA.
+                  - The default (1) is treated as not specified (see the notes).
                 type: int
               nssa:
                 description:
@@ -214,12 +224,17 @@ options:
                 description: compatible with RFC 1583
                 type: bool
           default_metric:
-            description: Set metric of redistributed routes
+            description:
+              - Set metric of redistributed routes
+              - The default (1) is treated as not specified (see the notes).
             type: int
           distance:
             description:
               - Define an administrative distance
               - A process restart is required for the settings to take effect
+              - When all four distances are 110 (the default), I(distance) is
+                treated as not specified (see the notes). Otherwise IX shows
+                only the distances that are not 110.
             type: dict
             suboptions:
               external:

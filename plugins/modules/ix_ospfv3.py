@@ -27,6 +27,15 @@ notes:
     written. Write route-map names, IPv6 prefixes and area IDs as the
     running-config shows them. The descriptions of those options tell what
     happens otherwise.
+  - B(Default values are treated as not specified.) IX does not show
+    C(area <area_id> default-cost 1) or a C(distance) line whose three
+    distances are all 110 in the running-config, so I(areas[].default_cost=1)
+    and a I(distance) with all three values 110 are ignored, the same as
+    leaving them out.
+  - With I(state=merged), options that are not specified keep the value
+    currently on the device, so I(state=merged) cannot set these options back
+    to their defaults. Use I(state=replaced) or I(state=overridden) and leave
+    the option out.
 options:
   config:
     description: A dictionary of OSPFv3 options.
@@ -66,6 +75,7 @@ options:
               default_cost:
                 description:
                   - The default cost vaule of stub area
+                  - The default (1) is treated as not specified (see the notes).
                 type: int
               ranges:
                 description: Setting configuration of address range for area
@@ -111,6 +121,9 @@ options:
             description:
               - Define an administrative distance
               - A process restart is required for the settings to take effect
+              - When all three distances are 110 (the default), I(distance) is
+                treated as not specified (see the notes). Otherwise IX shows
+                only the distances that are not 110.
             type: dict
             suboptions:
               external:

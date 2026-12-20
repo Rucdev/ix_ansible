@@ -33,6 +33,7 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.
     OspfInterfacesTemplate,
 )
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    remove_defaults,
     validate_interface_name,
 )
 
@@ -46,6 +47,20 @@ if TYPE_CHECKING:
 NEIGHBOR_KEYS = {
     "neighbor_v2": ("router_id",),
     "neighbor_v3": ("process_id", "router_id"),
+}
+
+# IX does not show these settings with their default value, neither the
+# "ip ospf" nor the "ipv6 ospf" ones (verified on IX2215 10.11.17), so a value
+# equal to the default is the same as not specifying it, as in
+# ix_static_routes. To go back to the default, use replaced/overridden (merged
+# keeps the device's current value for settings that are not specified).
+DEFAULT_OPTIONS = {
+    "dead_interval": 40,
+    "hello_interval": 10,
+    "interface_type": "default",
+    "priority": 1,
+    "retransmit_interval": 5,
+    "transmit_delay": 1,
 }
 
 
@@ -90,6 +105,9 @@ class OspfInterfaces(ResourceModule):
         self._validate_want()
         wantd = self._list_to_dict(self.want, "want")
         haved = self._list_to_dict(self.have)
+        for afs in wantd.values():
+            for af in afs.values():
+                remove_defaults(af, DEFAULT_OPTIONS)
 
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":

@@ -7,7 +7,7 @@
 # utils
 
 
-"""Validation helpers for addresses and interface names."""
+"""Validation helpers for addresses and interface names, and other helpers."""
 
 from __future__ import annotations
 
@@ -137,3 +137,15 @@ def validate_interface_name(module: AnsibleModule, name: str, where: str) -> Non
             msg=f"{where}: {name} has the type {written.group()}, which IX shows as "
             f"{shown}; write {shown}{name[written.end() :]}",
         )
+
+
+def remove_defaults(options: dict, defaults: dict) -> None:
+    """Remove the options whose value is their default in the command reference.
+
+    IX does not show such a value in the running-config, so the module could
+    never read it back and would send it on every run. A value equal to the
+    default is therefore the same as not specifying the option.
+    """
+    for key, default in defaults.items():
+        if key in options and options[key] == default:
+            del options[key]
