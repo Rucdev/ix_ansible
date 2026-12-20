@@ -8,7 +8,7 @@ rucdev.ix.ix_tunnels
 **Resource module to configure the tunnel settings of Tunnel interfaces.**
 
 
-Version added: 0.4.0
+Version added: 0.6.0
 
 .. contents::
    :local:

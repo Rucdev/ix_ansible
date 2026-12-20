@@ -16,7 +16,7 @@ description:
     managed.
   - The address, description and state of the interface are managed by
     M(rucdev.ix.ix_l3_interfaces) and M(rucdev.ix.ix_interfaces).
-version_added: "0.4.0"
+version_added: "0.6.0"
 author:
   - "Chihiro Nakayama (@nakayumc0278)"
 notes:
