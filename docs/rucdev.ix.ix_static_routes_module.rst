@@ -229,7 +229,7 @@ Parameters
                 </td>
                 <td>
                         <div>Gateway address.</div>
-                        <div>For IPv6, <code>&lt;address&gt;%&lt;interface&gt;</code> (for example <code>fe80::1%GigaEthernet0.0</code>) is also accepted.</div>
+                        <div>For IPv6, <code>&lt;address&gt;%&lt;interface&gt;</code> (for example <code>fe80::1%GigaEthernet0.0</code>) is also accepted. Use this form to give the outgoing interface of an IPv6 route with a gateway.</div>
                 </td>
             </tr>
             <tr>
@@ -249,6 +249,7 @@ Parameters
                 </td>
                 <td>
                         <div>Outgoing interface, for example <code>GigaEthernet0.0</code> or <code>Null0.0</code>.</div>
+                        <div>For IPv6, give either <em>forward_router_address</em> or <em>interface</em>, not both. IX rejects an IPv6 route with both, so the module fails before it sends anything. Write the interface in <em>forward_router_address</em> as <code>&lt;address&gt;%&lt;interface&gt;</code> instead.</div>
                 </td>
             </tr>
             <tr>

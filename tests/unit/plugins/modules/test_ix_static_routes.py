@@ -1027,6 +1027,94 @@ class TestIxStaticRoutesModule(TestIxModule):
             "dhcp requires interface",
         )
 
+    def test_ix_static_routes_ipv6_gateway_with_interface_fails(self) -> None:
+        """An IPv6 next hop with both a gateway and an interface is rejected (#199).
+
+        IX rejects "ipv6 route <dest> <gateway> <interface>", also when the
+        gateway has %<interface>, so every state that takes config fails
+        before sending anything.
+        """
+        gateways = ("2001:db8:1::2", "fe80::1", "fe80::1%GigaEthernet2.0")
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            for gateway in gateways:
+                with self.subTest(state=state, gateway=gateway):
+                    set_module_args(
+                        {
+                            "config": [
+                                v6(
+                                    (
+                                        "2001:db8:100::/48",
+                                        [
+                                            {
+                                                "forward_router_address": gateway,
+                                                "interface": "GigaEthernet2.0",
+                                            },
+                                        ],
+                                    ),
+                                ),
+                            ],
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        "ipv6 route 2001:db8:100::/48: IX does not take "
+                        "forward_router_address and interface together for ipv6; "
+                        "write the interface in forward_router_address as "
+                        "<address>%<interface>, for example fe80::1%GigaEthernet0.0, "
+                        "and leave out interface"
+                    )
+
+    def test_ix_static_routes_ipv6_gateway_or_interface(self) -> None:
+        """An IPv6 next hop with only one of gateway%interface or interface is sent (#199)."""
+        set_module_args(
+            {
+                "config": [
+                    v6(
+                        (
+                            "2001:db8:101::/48",
+                            [{"forward_router_address": "fe80::1%GigaEthernet2.0"}],
+                        ),
+                        (
+                            "2001:db8:102::/48",
+                            [{"interface": "GigaEthernet2.0", "ra": True}],
+                        ),
+                    ),
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert sorted(result["rendered"]) == [
+            "ipv6 route 2001:db8:101::/48 fe80::1%GigaEthernet2.0",
+            "ipv6 route 2001:db8:102::/48 GigaEthernet2.0 ra",
+        ]
+
+    def test_ix_static_routes_ipv4_gateway_with_interface(self) -> None:
+        """IPv4 keeps taking a gateway and an interface together (#199)."""
+        set_module_args(
+            {
+                "config": [
+                    v4(
+                        (
+                            "203.0.113.0/24",
+                            [
+                                {
+                                    "forward_router_address": "192.0.2.1",
+                                    "interface": "GigaEthernet2.0",
+                                },
+                            ],
+                        ),
+                    ),
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "ip route 203.0.113.0/24 192.0.2.1 GigaEthernet2.0",
+        ]
+
     def test_ix_static_routes_vrf_literal_like(self) -> None:
         """A VRF name that Python reads as a value is read as written (#150)."""
         for vrf in LITERAL_LIKE_NAMES:
