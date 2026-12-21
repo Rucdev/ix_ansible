@@ -101,6 +101,31 @@ class Ospfv2Args:
                                                     "no_log": False,
                                                 },
                                             },
+                                            "required_if": [
+                                                [
+                                                    "auth_type",
+                                                    "text",
+                                                    ["text_password"],
+                                                ],
+                                                [
+                                                    "auth_type",
+                                                    "message-digest",
+                                                    [
+                                                        "message_digest_key_id",
+                                                        "message_digest_password",
+                                                    ],
+                                                ],
+                                            ],
+                                            "mutually_exclusive": [
+                                                [
+                                                    "text_password",
+                                                    "message_digest_key_id",
+                                                ],
+                                                [
+                                                    "text_password",
+                                                    "message_digest_password",
+                                                ],
+                                            ],
                                         },
                                         "dead_interval": {
                                             "type": "int",
