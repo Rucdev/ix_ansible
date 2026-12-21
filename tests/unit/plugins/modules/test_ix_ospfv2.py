@@ -2149,6 +2149,132 @@ class TestIxOspfv2Module(TestIxModule):
                     "area (IX does not keep it for a normal area)"
                 )
 
+    # IX2215 (10.11.17) shows "area N nssa" without default-metric 1,
+    # default-metric-type 2 and stability-interval 40, with or without
+    # translate (#174)
+    NSSA_DEFAULTS: ClassVar[dict] = {
+        "default_metric": 1,
+        "default_metric_type": 2,
+        "stability_interval": 40,
+    }
+
+    def _nssa_default_areas(self) -> list:
+        """Return areas 2 and 3 as NSSAs with the defaults, area 3 with translate."""
+        return [
+            {"area_id": "2", "nssa": dict(self.NSSA_DEFAULTS)},
+            {"area_id": "3", "nssa": {"translate": True, **self.NSSA_DEFAULTS}},
+        ]
+
+    def test_ix_ospfv2_nssa_defaults_rendered(self) -> None:
+        """The nssa defaults that IX does not show are not rendered (#174)."""
+        set_module_args(
+            {
+                "config": self._process(areas=self._nssa_default_areas()),
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "ip router ospf 99",
+            "area 2",
+            "area 2 nssa",
+            "area 3",
+            "area 3 nssa translate",
+        ]
+
+    def test_ix_ospfv2_nssa_defaults_idempotent(self) -> None:
+        """The nssa defaults alone keep the area an NSSA and change nothing (#174).
+
+        main sent "area 2 nssa default-metric 1 ..." on every run.
+        """
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(areas=self._nssa_default_areas()),
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    NSSA_NOT_DEFAULTS_CONFIG = dedent("""\
+        ip router ospf 99
+          area 2
+          area 3
+          area 2 nssa default-metric 5 default-metric-type 1
+          area 3 nssa stability-interval 100 translate
+        !
+        """)
+
+    def test_ix_ospfv2_nssa_defaults_merged_keeps_device_values(self) -> None:
+        """Merged treats the nssa defaults as not specified (#174)."""
+        self.execute_show_command.return_value = self.NSSA_NOT_DEFAULTS_CONFIG
+        set_module_args(
+            {
+                "config": self._process(areas=self._nssa_default_areas()),
+                "state": "merged",
+            },
+        )
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_nssa_defaults_replaced_removes_device_values(self) -> None:
+        """Replaced with the nssa defaults sends the NSSA without them (#174).
+
+        "area N nssa [options]" replaces all the options of the NSSA, so this
+        sets the defaults back (IX2215 10.11.17).
+        """
+        self.execute_show_command.return_value = self.NSSA_NOT_DEFAULTS_CONFIG
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._process(areas=self._nssa_default_areas()),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "ip router ospf 99",
+                        "area 2 nssa",
+                        "area 3 nssa translate",
+                    ],
+                )
+
+    def test_ix_ospfv2_nssa_not_default_is_sent(self) -> None:
+        """An nssa value that is not the default is still sent, without the defaults (#174)."""
+        self.execute_show_command.return_value = self.NSSA_CONFIG
+        areas = [
+            {"area_id": "2", "nssa": {**self.NSSA_DEFAULTS, "default_metric": 5}},
+            {"area_id": "3", "nssa": {"set": True, "translate": True}},
+        ]
+        set_module_args({"config": self._process(areas=areas), "state": "merged"})
+        self.execute_module(
+            changed=True,
+            commands=["ip router ospf 99", "area 2 nssa default-metric 5"],
+        )
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 2
+              area 3
+              area 2 nssa default-metric 5
+              area 3 nssa translate
+            !
+            """)
+        for state in ("merged", "replaced"):
+            with self.subTest(state=state):
+                set_module_args({"config": self._process(areas=areas), "state": state})
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_nssa_set_false_with_default_fails(self) -> None:
+        """nssa.set false with a default value still fails, as other values do (#174)."""
+        areas = [{"area_id": "2", "nssa": {"set": False, "default_metric": 1}}]
+        set_module_args({"config": self._process(areas=areas), "state": "merged"})
+        result = self.execute_module(failed=True)
+        assert "nssa.set false cannot be given with default_metric" in result["msg"]
+
     def _virtual_link(self, **options: object) -> dict:
         """Return a config with virtual-link 10.255.0.9 in area 1 of process 99."""
         link = {"address": "10.255.0.9", **options}

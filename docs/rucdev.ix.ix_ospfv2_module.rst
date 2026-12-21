@@ -158,6 +158,7 @@ Parameters
                 </td>
                 <td>
                         <div>The cost of Type-7 default route advertised to NSSA</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -181,6 +182,7 @@ Parameters
                 </td>
                 <td>
                         <div>Type-7 default route type to be advertised to NSSA</div>
+                        <div>The default (2) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -248,6 +250,7 @@ Parameters
                 </td>
                 <td>
                         <div>The time to keep translations running after you are no longer a Translator</div>
+                        <div>The default (40) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -1317,6 +1320,7 @@ Notes
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so *state=merged* sends the configuration on every run, and *state=replaced* and *state=overridden* can remove it.
    - IX shows some values in its own form, and the module compares values as written. Write route-map names, prefixes and area IDs as the running-config shows them. The descriptions of those options tell what happens otherwise.
    - **Default values are treated as not specified.** IX does not show ``area <area_id> default-cost 1``, ``default-metric 1`` or a ``distance`` line whose four distances are all 110 in the running-config, so *areas[].default_cost=1*, *default_metric=1* and a *distance* with all four values 110 are ignored, the same as leaving them out.
+   - In the same way, IX shows ``area <area_id> nssa stability-interval 40 default-metric 1 default-metric-type 2`` as ``area <area_id> nssa``, so *areas[].nssa.default_metric=1*, *areas[].nssa.default_metric_type=2* and *areas[].nssa.stability_interval=40* are ignored. An *nssa* that has only these values still makes the area an NSSA, the same as *nssa.set=true*.
    - With *state=merged*, options that are not specified keep the value currently on the device, so *state=merged* cannot set these options back to their defaults. Use *state=replaced* or *state=overridden* and leave the option out.
 
 
