@@ -1155,6 +1155,113 @@ class TestIxOspfv2Module(TestIxModule):
                     "shows as BRI; write BRI0.0"
                 )
 
+    # A virtual-link with MD5 authentication. The authentication keeps the
+    # tests clear of the auth_type default "null" (#170).
+    MD5_VIRTUAL_LINK_CONFIG = dedent("""\
+        ip router ospf 99
+          area 3
+          area 0
+          area 3 virtual-link 10.94.0.5 hello-interval 20 authentication message-digest message-digest-key 1 k2md5
+          network 10.94.3.0/24 area 3
+        !
+        """)
+
+    def _md5_virtual_link_process(self, **virtual_link: object) -> dict:
+        """Return process 99 with the network of area 3, one virtual-link and area 0."""
+        return self._process(
+            network=[{"address": "10.94.3.0/24", "area": "3"}],
+            areas=[
+                {
+                    "area_id": "3",
+                    "virtual_links": [
+                        {
+                            "address": "10.94.0.5",
+                            "authentication": {
+                                "auth_type": "message-digest",
+                                "message_digest_key_id": 1,
+                                "message_digest_password": "k2md5",
+                            },
+                            **virtual_link,
+                        },
+                    ],
+                },
+                # the backbone area that IX adds for the virtual-link, given
+                # so that "no area 0" (#170) stays out of these tests
+                {"area_id": "0"},
+            ],
+        )
+
+    def test_ix_ospfv2_virtual_link_changed_without_removal(self) -> None:
+        """Replaced and overridden send only the new virtual-link line (#195).
+
+        The line replaces all the options of the virtual-link, so "no area
+        3 virtual-link" first would only tear the link down.
+        """
+        self.execute_show_command.return_value = self.MD5_VIRTUAL_LINK_CONFIG
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._md5_virtual_link_process(hello_interval=30),
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    sort=False,
+                    commands=[
+                        "ip router ospf 99",
+                        (
+                            "area 3 virtual-link 10.94.0.5 dead-interval 40 hello-interval 30"
+                            " retransmit-interval 5 transmit-delay 1 authentication"
+                            " message-digest message-digest-key 1 k2md5"
+                        ),
+                    ],
+                )
+
+    def test_ix_ospfv2_virtual_link_unchanged(self) -> None:
+        """Replaced and overridden send nothing for an unchanged virtual-link."""
+        self.execute_show_command.return_value = self.MD5_VIRTUAL_LINK_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": self._md5_virtual_link_process(hello_interval=20),
+                        "state": state,
+                    },
+                )
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_replaced_removes_other_virtual_link(self) -> None:
+        """Replaced still removes a virtual-link that is not in config."""
+        self.execute_show_command.return_value = dedent("""\
+            ip router ospf 99
+              area 3
+              area 0
+              area 3 virtual-link 10.94.0.5 hello-interval 20 authentication message-digest message-digest-key 1 k2md5
+              area 3 virtual-link 10.94.0.6 authentication message-digest message-digest-key 1 k2md5
+              network 10.94.3.0/24 area 3
+            !
+            """)
+        set_module_args(
+            {
+                "config": self._md5_virtual_link_process(hello_interval=20),
+                "state": "replaced",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            sort=False,
+            commands=[
+                "ip router ospf 99",
+                (
+                    "no area 3 virtual-link 10.94.0.6 dead-interval 40 hello-interval 10"
+                    " retransmit-interval 5 transmit-delay 1 authentication"
+                    " message-digest message-digest-key 1 k2md5"
+                ),
+            ],
+        )
+
     def test_ix_ospfv2_ranges_parsed(self) -> None:
         """Parsed reads the ranges that IX shows with advertise (#140)."""
         set_module_args({"running_config": self.RANGES_CONFIG, "state": "parsed"})
@@ -1376,16 +1483,13 @@ class TestIxOspfv2Module(TestIxModule):
                             "state": state,
                         },
                     )
-                    commands = self.execute_module(changed=True)["commands"]
-                    if state != "merged":
-                        # replaced and overridden can remove the virtual-link
-                        # before the new line (#195)
-                        commands = [
-                            command
-                            for command in commands
-                            if not command.startswith("no area 3 virtual-link ")
-                        ]
-                    assert commands == ["ip router ospf 99", self.VIRTUAL_LINK_COMMAND]
+                    # replaced and overridden do not remove the virtual-link
+                    # before the new line either (#195)
+                    self.execute_module(
+                        changed=True,
+                        sort=False,
+                        commands=["ip router ospf 99", self.VIRTUAL_LINK_COMMAND],
+                    )
 
     def test_ix_ospfv2_virtual_link_auth_set_false_without_auth(self) -> None:
         """authentication.set false sends nothing when the device has none (#170)."""
