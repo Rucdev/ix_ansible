@@ -51,6 +51,13 @@ VIRTUAL_LINK_AUTH_VALUES = {
 # that are not specified).
 PROCESS_DEFAULTS = {"default_metric": 1}
 AREA_DEFAULTS = {"default_cost": 1}
+# "area N nssa" hides these too, with or without translate. An NSSA left with
+# no option is shown as "area N nssa", which nssa.set true stands for.
+NSSA_DEFAULTS = {
+    "default_metric": 1,
+    "default_metric_type": 2,
+    "stability_interval": 40,
+}
 # IX shows "distance" with the distances that are not 110 only, and no line
 # when all of them are 110. The facts fill the missing distances with 110.
 DEFAULT_DISTANCE = 110
@@ -275,6 +282,11 @@ class Ospfv2(ResourceModule):
                 del proc["distance"]
             for area in proc.get("areas", {}).values():
                 remove_defaults(area, AREA_DEFAULTS)
+                nssa = area.get("nssa")
+                if nssa and nssa.get("set") is not False:
+                    remove_defaults(nssa, NSSA_DEFAULTS)
+                    # the area stays an NSSA when only defaults were given
+                    nssa["set"] = True
 
     @staticmethod
     def _drop_nssa_range_defaults(processes: dict) -> None:

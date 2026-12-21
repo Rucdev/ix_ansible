@@ -32,6 +32,11 @@ notes:
     whose four distances are all 110 in the running-config, so
     I(areas[].default_cost=1), I(default_metric=1) and a I(distance) with all
     four values 110 are ignored, the same as leaving them out.
+  - In the same way, IX shows C(area <area_id> nssa stability-interval 40
+    default-metric 1 default-metric-type 2) as C(area <area_id> nssa), so
+    I(areas[].nssa.default_metric=1), I(areas[].nssa.default_metric_type=2) and
+    I(areas[].nssa.stability_interval=40) are ignored. An I(nssa) that has only
+    these values still makes the area an NSSA, the same as I(nssa.set=true).
   - With I(state=merged), options that are not specified keep the value
     currently on the device, so I(state=merged) cannot set these options back
     to their defaults. Use I(state=replaced) or I(state=overridden) and leave
@@ -106,13 +111,19 @@ options:
                     description: Always convert Type-7 LSA to Type-5 LSA
                     type: bool
                   stability_interval:
-                    description: The time to keep translations running after you are no longer a Translator
+                    description:
+                      - The time to keep translations running after you are no longer a Translator
+                      - The default (40) is treated as not specified (see the notes).
                     type: int
                   default_metric:
-                    description: The cost of Type-7 default route advertised to NSSA
+                    description:
+                      - The cost of Type-7 default route advertised to NSSA
+                      - The default (1) is treated as not specified (see the notes).
                     type: int
                   default_metric_type:
-                    description: Type-7 default route type to be advertised to NSSA
+                    description:
+                      - Type-7 default route type to be advertised to NSSA
+                      - The default (2) is treated as not specified (see the notes).
                     type: int
                     choices:
                       - 1
