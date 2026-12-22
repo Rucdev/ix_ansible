@@ -105,6 +105,11 @@ REJECTED = {
         b"no area 0\r\n% Backbone area cannot be deleted, remove virtual-link first.\r\n"
         b"IX2(config-ospfv2-91)# "
     ),
+    # a second bridge group on an interface (IX2215 10.11.17)
+    "second_bridge_group": (
+        b"bridge-group 9\r\n% Multiple VLAN not supported\r\n"
+        b"IX2(config-GigaEthernet2.0)# "
+    ),
     "invalid_command": (
         b"show nonexistent\r\n% nonexistent  -- Invalid command.\r\nIX2(config)# "
     ),
@@ -138,6 +143,12 @@ ACCEPTED = {
     "ipv6_address_link_local": b"ipv6 address fe80::1/64\r\nIX3(config-BRI0.0)# ",
     "keepalive": b"keepalive 10 5\r\nIX2(config-GigaEthernet1)# ",
     "ip_unnumbered": b"ip unnumbered Loopback0.0\r\nIX3(config-BRI0.0)# ",
+    # IX takes the line and asks for a restart (IX2215 10.11.17)
+    "restart_required": (
+        b"no interface GigaEthernet2.1\r\n"
+        b"% You must restart the router for this configuration to take effect.\r\n"
+        b"IX2(config)# "
+    ),
     "show_running_config_device": (
         b"show running-config device\r\ndevice GigaEthernet0\r\n!\r\n"
         b"device GigaEthernet1\r\n  keepalive 10 5\r\n!\r\ndevice GigaEthernet2\r\n!\r\n"

@@ -207,6 +207,8 @@ Notes
 .. note::
    - Tested against NEC IX versions 10.10.29 and 10.11.17 on IX 2215.
    - This module works with connection ``network_cli``.
+   - Write *name* as the running-config shows it, such as ``GigaEthernet1.0``. The module fails when the type in the name is written in another case, such as ``gigaethernet1.0``.
+   - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so the module sends the configuration on every run, and *state=overridden* removes the bridge group of the interface before sending it again.
    - IX has no ``no encapsulation dot1q`` for Ethernet sub-interfaces, so the module never removes a VLAN tag. With ``replaced``, ``overridden`` and ``deleted`` the tag is left as it is and a warning names the interface. To drop the tag, remove the sub-interface (``no interface NAME``), for example with :ref:`rucdev.ix.ix_config <rucdev.ix.ix_config_module>`.
    - IX may need a router restart before an ``encapsulation dot1q`` change takes effect. The module sends the command but does not restart the router, and warns when it sends one.
    - An interface belongs to at most one bridge group. When the group changes, the module sends ``no bridge-group OLD`` before ``bridge-group NEW``.
