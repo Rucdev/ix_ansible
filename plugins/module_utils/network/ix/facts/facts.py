@@ -33,6 +33,9 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.ospfv3.
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.static_routes.static_routes import (
     StaticRoutesFacts,
 )
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.tunnels.tunnels import (
+    TunnelsFacts,
+)
 
 FACT_RESOURCE_SUBSETS = {
     "device": DeviceFacts,
@@ -43,6 +46,7 @@ FACT_RESOURCE_SUBSETS = {
     "ospfv2": Ospfv2Facts,
     "ospfv3": Ospfv3Facts,
     "static_routes": StaticRoutesFacts,
+    "tunnels": TunnelsFacts,
 }
 
 

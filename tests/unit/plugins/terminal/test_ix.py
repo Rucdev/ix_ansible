@@ -102,6 +102,23 @@ REJECTED = {
     "invalid_command": (
         b"show nonexistent\r\n% nonexistent  -- Invalid command.\r\nIX2(config)# "
     ),
+    # tunnel settings that IX rejects (IX2215 10.11.18): one without a mode,
+    # and ones that the mode does not take
+    "tunnel_without_mode": (
+        b"tunnel source 172.16.1.1\r\n% Tunnel mode is not specified\r\n"
+        b"ansible-ix(config-Tunnel8.0)# "
+    ),
+    "tunnel_adjust_mtu_ether_ip": (
+        b"tunnel adjust-mtu 1400\r\n% Command not supported on this interface\r\n"
+        b"ansible-ix(config-Tunnel8.0)# "
+    ),
+    "tunnel_key_ether_ip": (
+        b"tunnel key 1\r\n% This command is not supported in current tunnel mode\r\n"
+        b"ansible-ix(config-Tunnel8.0)# "
+    ),
+    "tunnel_df_bit_ether_ip": (
+        b"tunnel df-bit on\r\n% Invalid tunnel mode\r\nansible-ix(config-Tunnel8.0)# "
+    ),
 }
 
 # Responses to accepted lines, received the same way.
@@ -119,6 +136,9 @@ ACCEPTED = {
         b"device BRI0\r\n  isdn switch-type hsd128k\r\n!\r\n"
         b"device USB0\r\n  shutdown\r\nIX2(config)# "
     ),
+    "tunnel_mode": b"tunnel mode gre ip\r\nansible-ix(config-Tunnel0.0)# ",
+    "no_tunnel_mode": b"no tunnel mode\r\nansible-ix(config-Tunnel0.0)# ",
+    "no_tunnel_adjust_mtu": b"no tunnel adjust-mtu\r\nansible-ix(config-Tunnel0.0)# ",
 }
 
 

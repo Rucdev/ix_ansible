@@ -70,6 +70,13 @@ class TerminalModule(TerminalBase):
         # "no area 0" while a virtual-link exists (IX2215 10.11.18)
         re.compile(rb"% Backbone area cannot be deleted"),
         re.compile(rb"% Same instance ID is already used."),
+        # tunnel settings that IX rejects (IX2215 10.11.18): any of them
+        # without "tunnel mode", and one that the mode does not take, such as
+        # "tunnel key" in 4-over-4 or "tunnel adjust-mtu" in ether-ip
+        re.compile(rb"% Tunnel mode is not specified"),
+        re.compile(rb"% This command is not supported in current tunnel mode"),
+        re.compile(rb"% Invalid tunnel mode"),
+        re.compile(rb"% Command not supported on this interface"),
     ]
 
     terminal_config_prompt = re.compile(r"^.+\(config\)#$")

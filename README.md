@@ -112,5 +112,6 @@ Name | Description
 [rucdev.ix.ix_ospfv2](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_ospfv2_module.rst)|Resource module to configure OSPF.
 [rucdev.ix.ix_ospfv3](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_ospfv3_module.rst)|Resource module to configure OSPF.
 [rucdev.ix.ix_static_routes](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_static_routes_module.rst)|Resource module to configure static routes.
+[rucdev.ix.ix_tunnels](https://github.com/Rucdev/ix_ansible/blob/main/docs/rucdev.ix.ix_tunnels_module.rst)|Resource module to configure the tunnel settings of Tunnel interfaces.
 
 <!--end collection content-->
