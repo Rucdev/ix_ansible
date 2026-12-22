@@ -236,9 +236,12 @@ class StaticRoutes(ResourceModule):
         afi = route["afi"]
         where = "{} route {}".format(afi, route["dest"])
         if not route.get("forward_router_address") and not route.get("interface"):
-            self._module.fail_json(
-                msg=f"{where}: next_hops needs forward_router_address and/or interface",
+            needs = (
+                "forward_router_address and/or interface"
+                if afi == "ipv4"
+                else "either forward_router_address or interface"
             )
+            self._module.fail_json(msg=f"{where}: next_hops needs {needs}")
         if route.get("interface"):
             validate_interface_name(
                 self._module,

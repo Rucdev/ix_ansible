@@ -972,6 +972,17 @@ class TestIxStaticRoutesModule(TestIxModule):
             "forward_router_address and/or interface",
         )
 
+    def test_fail_no_next_hop_target_ipv6(self) -> None:
+        """An IPv6 next hop without a gateway or an interface asks for one of them (#199)."""
+        set_module_args(
+            {"config": [v6(("2001:db8::/32", [{"distance": 5}]))], "state": "merged"},
+        )
+        result = self.execute_module(failed=True)
+        assert result["msg"] == (
+            "ipv6 route 2001:db8::/32: next_hops needs either "
+            "forward_router_address or interface"
+        )
+
     def test_ix_static_routes_interface_name_case_fails(self) -> None:
         """An interface whose type is not written as IX shows it is rejected (#125).
 
