@@ -237,9 +237,12 @@ class StaticRoutes(ResourceModule):
         afi = route["afi"]
         where = "{} route {}".format(afi, route["dest"])
         if not route.get("forward_router_address") and not route.get("interface"):
-            self._module.fail_json(
-                msg=f"{where}: next_hops needs forward_router_address and/or interface",
+            needs = (
+                "forward_router_address and/or interface"
+                if afi == "ipv4"
+                else "either forward_router_address or interface"
             )
+            self._module.fail_json(msg=f"{where}: next_hops needs {needs}")
         if route.get("interface"):
             validate_interface_name(
                 self._module,
@@ -252,6 +255,21 @@ class StaticRoutes(ResourceModule):
             self._module.fail_json(msg=f"{where}: connected is only valid for ipv4")
         if afi == "ipv6" and route.get("vrf"):
             self._module.fail_json(msg=f"{where}: IX has no vrf for ipv6 route")
+        if (
+            afi == "ipv6"
+            and route.get("forward_router_address")
+            and route.get("interface")
+        ):
+            # IX rejects "ipv6 route <dest> <gateway> <interface>", also when
+            # the gateway has %<interface> (IX2215 10.11.18, IX2105 10.2.42)
+            self._module.fail_json(
+                msg=(
+                    f"{where}: IX does not take forward_router_address and interface "
+                    "together for ipv6; write the interface in forward_router_address "
+                    "as <address>%<interface>, for example "
+                    "fe80::1%GigaEthernet0.0, and leave out interface"
+                ),
+            )
         for flag in ("dhcp", "ra"):
             if route.get(flag) and not route.get("interface"):
                 self._module.fail_json(msg=f"{where}: {flag} requires interface")

@@ -16,8 +16,13 @@ from running-config:
 
   ip route [vrf V] <dest|default> [<gateway>] [<interface>]
            [connected] [dhcp] [distance N] [metric N] [tag N]
-  ipv6 route <dest|default> [<gateway>[%<interface>]] [<interface>]
+  ipv6 route <dest|default> [<gateway>[%<interface>] | <interface>]
            [dhcp] [ra] [distance N] [metric N] [tag N]
+
+An IPv6 route takes a gateway or an interface, not both: IX rejects
+"ipv6 route <dest> <gateway> <interface>", also when the gateway has
+%<interface> (IX2215 10.11.18, IX2105 10.2.42). The module fails such a
+next hop before it sends anything.
 
 running-config shows the options of an IPv4 route in this order (IX2215
 10.10.29 and 10.11.18). IPv6 routes were recorded in this order on 10.10.29,

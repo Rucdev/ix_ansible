@@ -90,9 +90,16 @@ options:
                       - Gateway address.
                       - For IPv6, C(<address>%<interface>) (for example
                         C(fe80::1%GigaEthernet0.0)) is also accepted.
+                        Use this form to give the outgoing interface of an IPv6
+                        route with a gateway.
                     type: str
                   interface:
-                    description: Outgoing interface, for example C(GigaEthernet0.0) or C(Null0.0).
+                    description:
+                      - Outgoing interface, for example C(GigaEthernet0.0) or C(Null0.0).
+                      - For IPv6, give either I(forward_router_address) or I(interface),
+                        not both. IX rejects an IPv6 route with both, so the module
+                        fails before it sends anything. Write the interface in
+                        I(forward_router_address) as C(<address>%<interface>) instead.
                     type: str
                   connected:
                     description: (IPv4 only) Inject the route only when the IPv4 subsystem is connected.
