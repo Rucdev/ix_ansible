@@ -18,6 +18,14 @@ author:
 notes:
   - Tested against NEC IX versions 10.10.29 and 10.11.17 on IX 2215.
   - This module works with connection C(network_cli).
+  - Write I(name) as the running-config shows it, such as C(GigaEthernet1.0).
+    The module fails when the type in the name is written in another case, such
+    as C(gigaethernet1.0).
+  - IX also takes some other names for an interface and shows them under its own
+    name, such as C(FastEthernet0/1.0) for C(GigaEthernet1.0) on IX2215. The
+    module does not check such names. They never match the running-config, so
+    the module sends the configuration on every run, and I(state=overridden)
+    removes the bridge group of the interface before sending it again.
   - IX has no C(no encapsulation dot1q) for Ethernet sub-interfaces, so the module
     never removes a VLAN tag. With C(replaced), C(overridden) and C(deleted) the tag
     is left as it is and a warning names the interface. To drop the tag, remove the

@@ -29,6 +29,9 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.facts.facts i
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.l2_interfaces import (
     L2InterfacesTemplate,
 )
+from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    validate_interface_name,
+)
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -101,9 +104,10 @@ class L2Interfaces(ResourceModule):
         """Fail the module on a value IX does not accept; normalize the TPID."""
         for entry in self.want or []:
             name = entry["name"]
+            validate_interface_name(self._module, name, "name")
             dot1q = entry.get("dot1q")
             if dot1q:
-                _, dot, sub_id = name.rpartition(".")
+                dot, sub_id = name.rpartition(".")[1:]
                 if not dot or sub_id == "0":
                     self._module.fail_json(
                         msg="dot1q can only be set on a sub-interface "
