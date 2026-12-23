@@ -73,7 +73,9 @@ options:
             required: true
           tpid:
             description:
-              - TPID in hex, C(5dd) to C(ffff). IX uses C(8100) when it is omitted.
+              - TPID in hex, C(5dd) to C(ffff).
+              - When it is omitted, I(state=merged) keeps the TPID of a sub-interface that
+                already has a VLAN tag. Otherwise C(8100) is used, the default of IX.
             type: str
       bridge_group:
         description:
