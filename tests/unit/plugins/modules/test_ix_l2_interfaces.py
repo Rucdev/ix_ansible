@@ -175,7 +175,7 @@ class TestIxL2InterfacesModule(TestIxModule):
             {
                 "config": [
                     {"name": "GigaEthernet2.0", "bridge_group": {"group": 1}},
-                    # tpid omitted == 8100
+                    # tpid omitted: the TPID of the device is kept
                     {"name": "GigaEthernet2.1", "dot1q": {"vlan_id": 10}},
                     {
                         "name": "GigaEthernet2.2",
@@ -206,7 +206,77 @@ class TestIxL2InterfacesModule(TestIxModule):
             sort=False,
         )
 
+    def test_ix_l2_interfaces_merged_keeps_tpid(self) -> None:
+        """Merged without tpid keeps the TPID of the device, 88a8 here."""
+        for vlan_id, commands in (
+            (20, []),
+            (
+                21,
+                ["interface GigaEthernet2.2", "encapsulation dot1q 21 tpid 88a8"],
+            ),
+        ):
+            with self.subTest(vlan_id=vlan_id):
+                set_module_args(
+                    {
+                        "config": [
+                            {"name": "GigaEthernet2.2", "dot1q": {"vlan_id": vlan_id}},
+                        ],
+                        "state": "merged",
+                    },
+                )
+                self.execute_module(
+                    changed=bool(commands),
+                    commands=commands,
+                    sort=False,
+                )
+
+    def test_ix_l2_interfaces_merged_tpid_back_to_default(self) -> None:
+        """Merged sets the default TPID when it is given."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2.2",
+                        "dot1q": {"vlan_id": 20, "tpid": "8100"},
+                    },
+                ],
+                "state": "merged",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=["interface GigaEthernet2.2", "encapsulation dot1q 20 tpid 8100"],
+            sort=False,
+        )
+
     # replaced
+
+    def test_ix_l2_interfaces_replaced_without_tpid_sets_default(self) -> None:
+        """Replaced and overridden without tpid set the default TPID."""
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                set_module_args(
+                    {
+                        "config": [
+                            {"name": "GigaEthernet2.0", "bridge_group": {"group": 1}},
+                            {
+                                "name": "GigaEthernet2.1",
+                                "dot1q": {"vlan_id": 10},
+                                "bridge_group": {"group": 1},
+                            },
+                            {"name": "GigaEthernet2.2", "dot1q": {"vlan_id": 20}},
+                        ],
+                        "state": state,
+                    },
+                )
+                self.execute_module(
+                    changed=True,
+                    commands=[
+                        "interface GigaEthernet2.2",
+                        "encapsulation dot1q 20 tpid 8100",
+                    ],
+                    sort=False,
+                )
 
     def test_ix_l2_interfaces_replaced_removes_bridge_group_and_keeps_dot1q(
         self,
@@ -425,12 +495,28 @@ class TestIxL2InterfacesModule(TestIxModule):
                 "state": "rendered",
             },
         )
-        result = self.execute_module(changed=False)
+        result = self.execute_module_with_warnings(changed=False)
         assert result["rendered"] == [
             "interface GigaEthernet0.1",
             "encapsulation dot1q 100 tpid 88a8",
             "interface BVI0",
             "bridge-group 1",
+        ]
+        # nothing is sent, so no warning about a restart
+        assert result["warnings"] == []
+
+    def test_ix_l2_interfaces_rendered_without_tpid(self) -> None:
+        """Rendered writes the default TPID when it is omitted."""
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet0.1", "dot1q": {"vlan_id": 100}}],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "interface GigaEthernet0.1",
+            "encapsulation dot1q 100 tpid 8100",
         ]
 
     # validation

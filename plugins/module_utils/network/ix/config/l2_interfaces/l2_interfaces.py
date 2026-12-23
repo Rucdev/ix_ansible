@@ -50,13 +50,11 @@ RESTART_WARNING = (
 )
 
 
-def normalize_tpid(tpid: str | None) -> str | None:
+def normalize_tpid(tpid: str) -> str | None:
     """Return the TPID as IX shows it, or None if it is not a hex number.
 
     IX shows the TPID in lower-case hex without leading zeros.
     """
-    if tpid is None:
-        return DEFAULT_TPID
     value = str(tpid).strip().lower()
     value = value.removeprefix("0x")
     if not re.match(r"^[0-9a-f]{1,4}$", value):
@@ -87,7 +85,10 @@ class L2Interfaces(ResourceModule):
         if self.state not in ["parsed", "gathered"]:
             self._validate_want()
             self.generate_commands()
-            if any(c.startswith("encapsulation dot1q ") for c in self.commands):
+            # rendered sends nothing, so there is nothing to restart for
+            if self.state != "rendered" and any(
+                c.startswith("encapsulation dot1q ") for c in self.commands
+            ):
                 self.warnings.append(RESTART_WARNING)
             if self._kept_dot1q:
                 self.warnings.append(
@@ -101,7 +102,7 @@ class L2Interfaces(ResourceModule):
         return self.result
 
     def _validate_want(self) -> None:
-        """Fail the module on a value IX does not accept; normalize the TPID."""
+        """Fail the module on a value IX does not accept; normalize a given TPID."""
         for entry in self.want or []:
             name = entry["name"]
             validate_interface_name(self._module, name, "name")
@@ -118,13 +119,14 @@ class L2Interfaces(ResourceModule):
                         msg=f"dot1q.vlan_id must be between {VLAN_ID_MIN} and "
                         f"{VLAN_ID_MAX}: {dot1q['vlan_id']} ({name})",
                     )
-                tpid = normalize_tpid(dot1q.get("tpid"))
-                if tpid is None or int(tpid, 16) < TPID_MIN:
-                    self._module.fail_json(
-                        msg="dot1q.tpid must be a hex value between 5dd and ffff: "
-                        f"{dot1q.get('tpid')} ({name})",
-                    )
-                dot1q["tpid"] = tpid
+                if "tpid" in dot1q:
+                    tpid = normalize_tpid(dot1q["tpid"])
+                    if tpid is None or int(tpid, 16) < TPID_MIN:
+                        self._module.fail_json(
+                            msg="dot1q.tpid must be a hex value between 5dd and ffff: "
+                            f"{dot1q['tpid']} ({name})",
+                        )
+                    dot1q["tpid"] = tpid
             bridge_group = entry.get("bridge_group")
             if (
                 bridge_group
@@ -139,12 +141,13 @@ class L2Interfaces(ResourceModule):
         """Generate the commands to send based on want, have and the state."""
         wantd = {entry["name"]: entry for entry in self.want or []}
         haved = {entry["name"]: entry for entry in self.have or []}
-        for entry in haved.values():
-            if entry.get("dot1q"):
-                entry["dot1q"]["tpid"] = normalize_tpid(entry["dot1q"].get("tpid"))
+        self._fill_default_tpid(haved)
 
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
+        # after the merge, so that merged keeps the TPID of the device when
+        # want does not give one
+        self._fill_default_tpid(wantd)
 
         if self.state == "deleted":
             haved = {k: v for k, v in haved.items() if k in wantd or not wantd}
@@ -158,6 +161,13 @@ class L2Interfaces(ResourceModule):
 
         for name, want in wantd.items():
             self._compare(want=want, have=haved.get(name, {"name": name}))
+
+    @staticmethod
+    def _fill_default_tpid(interfaces: dict) -> None:
+        """Set the TPID that IX uses on each dot1q entry without one."""
+        for entry in interfaces.values():
+            if entry.get("dot1q"):
+                entry["dot1q"].setdefault("tpid", DEFAULT_TPID)
 
     def _compare(self, want: dict, have: dict) -> None:
         begin = len(self.commands)

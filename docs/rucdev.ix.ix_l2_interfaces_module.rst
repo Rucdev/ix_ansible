@@ -116,7 +116,8 @@ Parameters
                 <td>
                 </td>
                 <td>
-                        <div>TPID in hex, <code>5dd</code> to <code>ffff</code>. IX uses <code>8100</code> when it is omitted.</div>
+                        <div>TPID in hex, <code>5dd</code> to <code>ffff</code>.</div>
+                        <div>When it is omitted, <em>state=merged</em> keeps the TPID of a sub-interface that already has a VLAN tag. Otherwise <code>8100</code> is used, the default of IX.</div>
                 </td>
             </tr>
             <tr>
