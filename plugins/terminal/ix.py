@@ -63,6 +63,11 @@ class TerminalModule(TerminalBase):
         # a negative AS number or process ID in redistribute, such as "bgp -1"
         re.compile(rb"% .* -- Invalid number\."),
         re.compile(rb"% Expects a subcommand or item selection."),
+        # ip unnumbered on Ethernet, a secondary address on an unnumbered
+        # interface, and "no ip unnumbered" on an interface without it
+        re.compile(rb"% Point-to-point \(non-multi-access\) interfaces only"),
+        re.compile(rb"% Secondary addresses not allowed with unnumbered"),
+        re.compile(rb"% Interface is not unnumbered"),
         re.compile(rb"% Another OSPF process is already running."),
         re.compile(rb"% This network is already registered."),
         re.compile(rb"% This range is already registered."),
