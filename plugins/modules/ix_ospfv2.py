@@ -38,6 +38,10 @@ notes:
     I(areas[].nssa.default_metric=1), I(areas[].nssa.default_metric_type=2) and
     I(areas[].nssa.stability_interval=40) are ignored. An I(nssa) that has only
     these values still makes the area an NSSA, the same as I(nssa.set=true).
+  - IX does not show C(metric 1), C(metric-type 2) or C(tag 0) of a
+    C(redistribute) line either, so I(metric=1), I(metric_type=2) and I(tag=0)
+    in I(redistribute) are ignored. An entry that has only these values still
+    redistributes the protocol.
   - With I(state=merged), options that are not specified keep the value
     currently on the device, so I(state=merged) cannot set these options back
     to their defaults. Use I(state=replaced) or I(state=overridden) and leave
@@ -386,8 +390,6 @@ options:
                 When I(bgp) is given another AS number, IX replaces the line, so the options
                 of the old line are not kept.
               - With I(replaced) and I(overridden), an option that is left out goes back to the default.
-              - IX does not show the defaults (metric 1, metric_type 2, tag 0) in the running-config.
-                A value equal to the default is the same as not setting it.
             type: list
             elements: dict
             suboptions:
@@ -400,10 +402,14 @@ options:
                     type: int
                     required: true
                   metric:
-                    description: The metric of the redistributed routes (1-16777215).
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
                     type: int
                   metric_type:
-                    description: The metric type of the redistributed routes as external routes.
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
                     type: int
                     choices: [1, 2]
                   route_map:
@@ -413,7 +419,9 @@ options:
                       - IX removes spaces at the start and the end of the name, so a name with them fails the module.
                     type: str
                   tag:
-                    description: The tag of the redistributed routes (0-4294967295).
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
                     type: int
               connected:
                 description: Redistribute the routes of the connected networks.
@@ -427,10 +435,14 @@ options:
                         It cannot be given with another option of I(connected).
                     type: bool
                   metric:
-                    description: The metric of the redistributed routes (1-16777215).
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
                     type: int
                   metric_type:
-                    description: The metric type of the redistributed routes as external routes.
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
                     type: int
                     choices: [1, 2]
                   route_map:
@@ -440,7 +452,9 @@ options:
                       - IX removes spaces at the start and the end of the name, so a name with them fails the module.
                     type: str
                   tag:
-                    description: The tag of the redistributed routes (0-4294967295).
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
                     type: int
               rip:
                 description: Redistribute the routes of RIP.
@@ -454,10 +468,14 @@ options:
                         It cannot be given with another option of I(rip).
                     type: bool
                   metric:
-                    description: The metric of the redistributed routes (1-16777215).
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
                     type: int
                   metric_type:
-                    description: The metric type of the redistributed routes as external routes.
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
                     type: int
                     choices: [1, 2]
                   route_map:
@@ -467,7 +485,9 @@ options:
                       - IX removes spaces at the start and the end of the name, so a name with them fails the module.
                     type: str
                   tag:
-                    description: The tag of the redistributed routes (0-4294967295).
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
                     type: int
               static:
                 description: Redistribute the static routes.
@@ -481,10 +501,14 @@ options:
                         It cannot be given with another option of I(static).
                     type: bool
                   metric:
-                    description: The metric of the redistributed routes (1-16777215).
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
                     type: int
                   metric_type:
-                    description: The metric type of the redistributed routes as external routes.
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
                     type: int
                     choices: [1, 2]
                   route_map:
@@ -494,7 +518,9 @@ options:
                       - IX removes spaces at the start and the end of the name, so a name with them fails the module.
                     type: str
                   tag:
-                    description: The tag of the redistributed routes (0-4294967295).
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
                     type: int
           rib:
             description:

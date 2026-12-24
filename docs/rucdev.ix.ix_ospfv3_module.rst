@@ -536,7 +536,6 @@ Parameters
                         <div>IX keeps one line for each protocol, and one for each process ID of ospf.</div>
                         <div>With <em>merged</em>, an option that is left out keeps its value.</div>
                         <div>With <em>replaced</em> and <em>overridden</em>, an option that is left out goes back to the default.</div>
-                        <div>IX does not show the defaults (metric 1, metric_type 2, tag 0) in the running-config. A value equal to the default is the same as not setting it.</div>
                 </td>
             </tr>
                                 <tr>
@@ -574,6 +573,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric of the redistributed routes (1-16777215).</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -597,6 +597,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric type of the redistributed routes as external routes.</div>
+                        <div>The default (2) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -661,6 +662,7 @@ Parameters
                 </td>
                 <td>
                         <div>The tag of the redistributed routes (0-4294967295).</div>
+                        <div>The default (0) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
 
@@ -699,6 +701,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric of the redistributed routes (1-16777215).</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -722,6 +725,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric type of the redistributed routes as external routes.</div>
+                        <div>The default (2) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -782,6 +786,7 @@ Parameters
                 </td>
                 <td>
                         <div>The tag of the redistributed routes (0-4294967295).</div>
+                        <div>The default (0) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
 
@@ -820,6 +825,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric of the redistributed routes (1-16777215).</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -843,6 +849,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric type of the redistributed routes as external routes.</div>
+                        <div>The default (2) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -907,6 +914,7 @@ Parameters
                 </td>
                 <td>
                         <div>The tag of the redistributed routes (0-4294967295).</div>
+                        <div>The default (0) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
 
@@ -945,6 +953,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric of the redistributed routes (1-16777215).</div>
+                        <div>The default (1) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -968,6 +977,7 @@ Parameters
                 </td>
                 <td>
                         <div>The metric type of the redistributed routes as external routes.</div>
+                        <div>The default (2) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
             <tr>
@@ -1032,6 +1042,7 @@ Parameters
                 </td>
                 <td>
                         <div>The tag of the redistributed routes (0-4294967295).</div>
+                        <div>The default (0) is treated as not specified (see the notes).</div>
                 </td>
             </tr>
 
@@ -1172,6 +1183,7 @@ Notes
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so *state=merged* sends the configuration on every run, and *state=replaced* and *state=overridden* can remove it.
    - IX shows some values in its own form, and the module compares values as written. Write route-map names, IPv6 prefixes and area IDs as the running-config shows them. The descriptions of those options tell what happens otherwise.
    - **Default values are treated as not specified.** IX does not show ``area <area_id> default-cost 1`` or a ``distance`` line whose three distances are all 110 in the running-config, so *areas[].default_cost=1* and a *distance* with all three values 110 are ignored, the same as leaving them out.
+   - IX does not show ``metric 1``, ``metric-type 2`` or ``tag 0`` of a ``redistribute`` line either, so *metric=1*, *metric_type=2* and *tag=0* in *redistribute* are ignored. An entry that has only these values still redistributes the protocol.
    - With *state=merged*, options that are not specified keep the value currently on the device, so *state=merged* cannot set these options back to their defaults. Use *state=replaced* or *state=overridden* and leave the option out.
 
 

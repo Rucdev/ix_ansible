@@ -35,11 +35,6 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
     validate_interface_name,
 )
 
-# IX does not show these values of redistribute in the running-config
-# (verified on IX2215 10.11.18), so a value equal to the default is the same
-# as not setting it. Without this, giving a default would never be idempotent.
-REDISTRIBUTE_DEFAULTS = {"metric": 1, "metric_type": 2, "tag": 0}
-
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
@@ -49,6 +44,9 @@ if TYPE_CHECKING:
 # replaced/overridden (merged keeps the device's current value for settings
 # that are not specified).
 AREA_DEFAULTS = {"default_cost": 1}
+# "redistribute" hides these too (IX2215 10.11.18). The line stays when only
+# defaults were given.
+REDISTRIBUTE_DEFAULTS = {"metric": 1, "metric_type": 2, "tag": 0}
 # IX shows "distance" with the distances that are not 110 only, and no line
 # when all of them are 110. The facts fill the missing distances with 110.
 DEFAULT_DISTANCE = 110
@@ -98,9 +96,6 @@ class Ospfv3(ResourceModule):
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
 
-        # rendered has no device to compare with, so it keeps the defaults
-        if self.state != "rendered":
-            self._drop_redistribute_defaults(wantd)
         self._drop_redistribute_set_false(wantd)
 
         # if state is deleted, empty out wantd and set haved to wantd
@@ -171,6 +166,8 @@ class Ospfv3(ResourceModule):
                 value == DEFAULT_DISTANCE for value in distance.values()
             ):
                 del proc["distance"]
+            for entry in proc.get("redistribute", {}).values():
+                remove_defaults(entry, REDISTRIBUTE_DEFAULTS)
             for area in proc.get("areas", {}).values():
                 remove_defaults(area, AREA_DEFAULTS)
 
@@ -279,20 +276,6 @@ class Ospfv3(ResourceModule):
         if protocol == "ospf":
             return "{} {}".format(protocol, options["process_id"])
         return protocol
-
-    @staticmethod
-    def _drop_redistribute_defaults(processes: dict) -> None:
-        """Remove the redistribute options that equal the IX defaults.
-
-        The running-config never shows them, so have never has them. Dropping
-        them makes giving a default idempotent, and turns a change back to the
-        default into the line without the option.
-        """
-        for proc in processes.values():
-            for entry in proc.get("redistribute", {}).values():
-                for key, default in REDISTRIBUTE_DEFAULTS.items():
-                    if entry.get(key) == default:
-                        del entry[key]
 
     @staticmethod
     def _drop_redistribute_set_false(processes: dict) -> None:

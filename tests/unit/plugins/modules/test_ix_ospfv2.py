@@ -2634,24 +2634,109 @@ class TestIxOspfv2Module(TestIxModule):
         self._set_redistribute([{"rip": {"set": True}}], "merged")
         self.execute_module(changed=False, commands=[])
 
-    def test_ix_ospfv2_redistribute_merged_defaults_idempotent(self) -> None:
-        """A value equal to the IX default is the same as not setting it."""
-        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
-        self._set_redistribute(
-            [{"static": {"metric": 1, "metric_type": 2, "tag": 0}}],
-            "merged",
-        )
+    # IX2215 (10.11.18) shows none of these in a redistribute line
+    REDISTRIBUTE_DEFAULTS: ClassVar[dict] = {"metric": 1, "metric_type": 2, "tag": 0}
+
+    def _redistribute_defaults(self) -> list:
+        """Return a redistribute entry with only the defaults for each kind of line."""
+        return [
+            {"connected": dict(self.REDISTRIBUTE_DEFAULTS)},
+            {"static": {"set": True, **self.REDISTRIBUTE_DEFAULTS}},
+            {"bgp": {"as_number": 65001, **self.REDISTRIBUTE_DEFAULTS}},
+        ]
+
+    REDISTRIBUTE_DEFAULTS_CONFIG = dedent("""\
+        ip router ospf 1
+          redistribute connected
+          redistribute static
+          redistribute bgp 65001
+        !
+        """)
+
+    def test_ix_ospfv2_redistribute_defaults_rendered(self) -> None:
+        """The redistribute defaults that IX does not show are not rendered."""
+        self._set_redistribute(self._redistribute_defaults(), "rendered")
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "ip router ospf 1",
+            "redistribute connected",
+            "redistribute static",
+            "redistribute bgp 65001",
+        ]
+
+    def test_ix_ospfv2_redistribute_defaults_idempotent(self) -> None:
+        """The redistribute defaults change nothing on lines without options."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_DEFAULTS_CONFIG
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                self._set_redistribute(self._redistribute_defaults(), state)
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_ospfv2_redistribute_defaults_create_line(self) -> None:
+        """An entry with only the defaults still adds the line of its protocol."""
+        self.execute_show_command.return_value = "ip router ospf 1\n!\n"
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                self._set_redistribute(self._redistribute_defaults(), state)
+                self.execute_module(
+                    changed=True,
+                    commands=[
+                        "ip router ospf 1",
+                        "redistribute connected",
+                        "redistribute static",
+                        "redistribute bgp 65001",
+                    ],
+                    sort=False,
+                )
+
+    REDISTRIBUTE_NOT_DEFAULTS_CONFIG = dedent("""\
+        ip router ospf 1
+          redistribute connected metric 5 route-map rm1
+          redistribute static metric 5 metric-type 1 tag 7
+          redistribute bgp 65001 metric-type 1
+        !
+        """)
+
+    def test_ix_ospfv2_redistribute_defaults_merged_keeps_device_values(self) -> None:
+        """Merged treats the redistribute defaults as not specified."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_NOT_DEFAULTS_CONFIG
+        self._set_redistribute(self._redistribute_defaults(), "merged")
         self.execute_module(changed=False, commands=[])
 
-    def test_ix_ospfv2_redistribute_merged_back_to_default(self) -> None:
-        """Merged with the default sends the line without the option."""
-        self.execute_show_command.return_value = self.REDISTRIBUTE_CONFIG
-        self._set_redistribute([{"rip": {"metric": 1}}], "merged")
+    def test_ix_ospfv2_redistribute_defaults_merged_with_other_value(self) -> None:
+        """Merged changes only the value that is not the default."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_NOT_DEFAULTS_CONFIG
+        self._set_redistribute(
+            [{"static": {"metric": 10, "metric_type": 2, "tag": 0}}],
+            "merged",
+        )
         self.execute_module(
             changed=True,
-            commands=["ip router ospf 1", "redistribute rip"],
+            commands=[
+                "ip router ospf 1",
+                "redistribute static metric 10 metric-type 1 tag 7",
+            ],
             sort=False,
         )
+
+    def test_ix_ospfv2_redistribute_defaults_replaced_removes_device_values(
+        self,
+    ) -> None:
+        """Replaced with the redistribute defaults sends the lines without options."""
+        self.execute_show_command.return_value = self.REDISTRIBUTE_NOT_DEFAULTS_CONFIG
+        for state in ("replaced", "overridden"):
+            with self.subTest(state=state):
+                self._set_redistribute(self._redistribute_defaults(), state)
+                self.execute_module(
+                    changed=True,
+                    commands=[
+                        "ip router ospf 1",
+                        "redistribute connected",
+                        "redistribute static",
+                        "redistribute bgp 65001",
+                    ],
+                    sort=False,
+                )
 
     def test_ix_ospfv2_redistribute_replaced(self) -> None:
         """Replaced sends the wanted lines whole and removes the other protocols."""
@@ -2717,8 +2802,8 @@ class TestIxOspfv2Module(TestIxModule):
         )
         self.execute_module(changed=True, commands=["no ip router ospf 1"])
 
-    def test_ix_ospfv2_redistribute_rendered_keeps_defaults(self) -> None:
-        """Rendered writes the options as given, the defaults included."""
+    def test_ix_ospfv2_redistribute_rendered(self) -> None:
+        """Rendered writes the options that are not the defaults."""
         self._set_redistribute(
             [
                 {"static": {"set": True}},
@@ -2731,7 +2816,7 @@ class TestIxOspfv2Module(TestIxModule):
         assert result["rendered"] == [
             "ip router ospf 1",
             "redistribute static",
-            "redistribute connected metric 1 tag 5",
+            "redistribute connected tag 5",
             "redistribute bgp 65000 route-map rm1",
         ]
 
