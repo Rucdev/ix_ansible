@@ -15,6 +15,7 @@ author:
   - Yushi Takeda(@Rucdev)
 notes:
   - Tested against NEC IX version 10.2.39 on IX 2105.
+  - Tested against NEC IX version 10.11.18 on IX 2215 (redistribute).
   - Write interface names as the running-config shows them, such as
     C(GigaEthernet1.0). The module fails when the type in a name is written in
     another case, such as C(gigaethernet1.0).
@@ -32,6 +33,10 @@ notes:
     distances are all 110 in the running-config, so I(areas[].default_cost=1)
     and a I(distance) with all three values 110 are ignored, the same as
     leaving them out.
+  - IX does not show C(metric 1), C(metric-type 2) or C(tag 0) of a
+    C(redistribute) line either, so I(metric=1), I(metric_type=2) and I(tag=0)
+    in I(redistribute) are ignored. An entry that has only these values still
+    redistributes the protocol.
   - With I(state=merged), options that are not specified keep the value
     currently on the device, so I(state=merged) cannot set these options back
     to their defaults. Use I(state=replaced) or I(state=overridden) and leave
@@ -184,6 +189,144 @@ options:
               - Setting of configure the specified interface not to send or receive OSPF packets
             type: list
             elements: str
+          redistribute:
+            description:
+              - Redistribution of the routes of other protocols into OSPF. Each entry takes one protocol.
+              - IX keeps one line for each protocol, and one for each process ID of ospf.
+              - With I(merged), an option that is left out keeps its value.
+              - With I(replaced) and I(overridden), an option that is left out goes back to the default.
+            type: list
+            elements: dict
+            suboptions:
+              connected:
+                description: Redistribute the routes of the connected networks.
+                type: dict
+                suboptions:
+                  set:
+                    description:
+                      - Redistribute the protocol without options. It is needed only when no other option is given.
+                      - C(false) means that the protocol is not redistributed. The module removes the line
+                        (C(no redistribute connected)) if the device has one, also with I(state=merged).
+                        It cannot be given with another option of I(connected).
+                    type: bool
+                  metric:
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
+                    type: int
+                  metric_type:
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
+                    type: int
+                    choices: [1, 2]
+                  route_map:
+                    description:
+                      - The route-map applied to the routes, at most 31 characters.
+                      - IX stores the name in lowercase, so a name with uppercase letters fails the module.
+                      - IX removes spaces at the start and the end of the name, so a name with them fails the module.
+                    type: str
+                  tag:
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
+                    type: int
+              ospf:
+                description: Redistribute the routes of another OSPFv3 process.
+                type: dict
+                suboptions:
+                  process_id:
+                    description: The process ID of the OSPFv3 process.
+                    type: int
+                    required: true
+                  metric:
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
+                    type: int
+                  metric_type:
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
+                    type: int
+                    choices: [1, 2]
+                  route_map:
+                    description:
+                      - The route-map applied to the routes, at most 31 characters.
+                      - IX stores the name in lowercase, so a name with uppercase letters fails the module.
+                      - IX removes spaces at the start and the end of the name, so a name with them fails the module.
+                    type: str
+                  tag:
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
+                    type: int
+              rip:
+                description: Redistribute the routes of RIP.
+                type: dict
+                suboptions:
+                  set:
+                    description:
+                      - Redistribute the protocol without options. It is needed only when no other option is given.
+                      - C(false) means that the protocol is not redistributed. The module removes the line
+                        (C(no redistribute rip)) if the device has one, also with I(state=merged).
+                        It cannot be given with another option of I(rip).
+                    type: bool
+                  metric:
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
+                    type: int
+                  metric_type:
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
+                    type: int
+                    choices: [1, 2]
+                  route_map:
+                    description:
+                      - The route-map applied to the routes, at most 31 characters.
+                      - IX stores the name in lowercase, so a name with uppercase letters fails the module.
+                      - IX removes spaces at the start and the end of the name, so a name with them fails the module.
+                    type: str
+                  tag:
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
+                    type: int
+              static:
+                description: Redistribute the static routes.
+                type: dict
+                suboptions:
+                  set:
+                    description:
+                      - Redistribute the protocol without options. It is needed only when no other option is given.
+                      - C(false) means that the protocol is not redistributed. The module removes the line
+                        (C(no redistribute static)) if the device has one, also with I(state=merged).
+                        It cannot be given with another option of I(static).
+                    type: bool
+                  metric:
+                    description:
+                      - The metric of the redistributed routes (1-16777215).
+                      - The default (1) is treated as not specified (see the notes).
+                    type: int
+                  metric_type:
+                    description:
+                      - The metric type of the redistributed routes as external routes.
+                      - The default (2) is treated as not specified (see the notes).
+                    type: int
+                    choices: [1, 2]
+                  route_map:
+                    description:
+                      - The route-map applied to the routes, at most 31 characters.
+                      - IX stores the name in lowercase, so a name with uppercase letters fails the module.
+                      - IX removes spaces at the start and the end of the name, so a name with them fails the module.
+                    type: str
+                  tag:
+                    description:
+                      - The tag of the redistributed routes (0-4294967295).
+                      - The default (0) is treated as not specified (see the notes).
+                    type: int
           router_id:
             description:
               - Setting of router id
@@ -277,6 +420,33 @@ EXAMPLES = """
 # - passive-interface GigaEthernet2.0
 # - area 1
 # - area 1 stub
+
+# Using merged to redistribute routes
+
+# Before state:
+# -------------
+# ipv6 router ospf 1
+#   router-id 192.0.2.1
+#   area 0
+#   network GigaEthernet2.0 area 0
+
+- name: Redistribute connected routes and OSPFv3 process 2 into OSPFv3 process 1
+  rucdev.ix.ix_ospfv3:
+    config:
+      processes:
+        - process_id: 1
+          redistribute:
+            - connected:
+                set: true
+            - ospf:
+                process_id: 2
+                metric: 20
+    state: merged
+
+# Commands sent:
+# - ipv6 router ospf 1
+# - redistribute connected
+# - redistribute ospf 2 metric 20
 
 # Using replaced
 

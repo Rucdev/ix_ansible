@@ -44,6 +44,9 @@ if TYPE_CHECKING:
 # replaced/overridden (merged keeps the device's current value for settings
 # that are not specified).
 AREA_DEFAULTS = {"default_cost": 1}
+# "redistribute" hides these too (IX2215 10.11.18). The line stays when only
+# defaults were given.
+REDISTRIBUTE_DEFAULTS = {"metric": 1, "metric_type": 2, "tag": 0}
 # IX shows "distance" with the distances that are not 110 only, and no line
 # when all of them are 110. The facts fill the missing distances with 110.
 DEFAULT_DISTANCE = 110
@@ -84,6 +87,7 @@ class Ospfv3(ResourceModule):
         self._validate_interface_names()
         if self.state != "deleted":
             self._validate_stub()
+        self._validate_redistribute()
         wantd = self._processes_by_id(self.want)
         haved = self._processes_by_id(self.have)
         self._remove_defaults(wantd)
@@ -91,6 +95,8 @@ class Ospfv3(ResourceModule):
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":
             wantd = dict_merge(haved, wantd)
+
+        self._drop_redistribute_set_false(wantd)
 
         # if state is deleted, empty out wantd and set haved to wantd
         if self.state == "deleted":
@@ -160,6 +166,8 @@ class Ospfv3(ResourceModule):
                 value == DEFAULT_DISTANCE for value in distance.values()
             ):
                 del proc["distance"]
+            for entry in proc.get("redistribute", {}).values():
+                remove_defaults(entry, REDISTRIBUTE_DEFAULTS)
             for area in proc.get("areas", {}).values():
                 remove_defaults(area, AREA_DEFAULTS)
 
@@ -169,6 +177,7 @@ class Ospfv3(ResourceModule):
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
         self._complex_compare(want=want, have=have)
+        self._redistribute_compare(want=want, have=have)
         self._areas_compare(want, have)
         # want can differ from have with nothing to send (have has the area
         # that IX adds for a network), so the process line is sent only
@@ -213,6 +222,91 @@ class Ospfv3(ResourceModule):
                     self.addcmd(wanting, _parser, negate=False)
             for haveing in hdist.values():
                 self.addcmd(haveing, _parser, negate=True)
+
+    def _validate_redistribute(self) -> None:
+        """Fail the module on redistribute entries that IX cannot hold as given."""
+        for proc in (self.want or {}).get("processes") or []:
+            where = "process {}".format(proc["process_id"])
+            keys = set()
+            for entry in proc.get("redistribute") or []:
+                if not entry:
+                    self._module.fail_json(
+                        msg=f"{where}: a redistribute entry has no protocol; "
+                        "use set: true for a protocol without options",
+                    )
+                if len(entry) != 1:
+                    self._module.fail_json(
+                        msg="{}: a redistribute entry takes one protocol, got {}".format(
+                            where,
+                            ", ".join(sorted(entry)),
+                        ),
+                    )
+                ((protocol, options),) = entry.items()
+                others = sorted(set(options) - {"set"})
+                if options.get("set") is False and others:
+                    self._module.fail_json(
+                        msg=f"{where}: set false of redistribute {protocol} "
+                        f"cannot be given with {', '.join(others)}",
+                    )
+                route_map = options.get("route_map")
+                if route_map and route_map != route_map.strip():
+                    self._module.fail_json(
+                        msg=f"{where}: route_map {route_map!r} of redistribute "
+                        f"{protocol} starts or ends with a space, which IX "
+                        "removes; remove the spaces",
+                    )
+                if route_map and route_map != route_map.lower():
+                    self._module.fail_json(
+                        msg=f"{where}: route_map {route_map} of redistribute "
+                        f"{protocol} has uppercase letters, which IX stores in "
+                        "lowercase; write it in lowercase",
+                    )
+                # IX keeps one line per protocol, and one per process ID for
+                # ospf (verified on IX2215 10.11.18)
+                key = self._redistribute_key(protocol, options)
+                if key in keys:
+                    self._module.fail_json(
+                        msg=f"{where}: redistribute {key} is given more than once",
+                    )
+                keys.add(key)
+
+    @staticmethod
+    def _redistribute_key(protocol: str, options: dict) -> str:
+        """Return the key of a redistribute entry: the protocol, with the process ID of ospf."""
+        if protocol == "ospf":
+            return "{} {}".format(protocol, options["process_id"])
+        return protocol
+
+    @staticmethod
+    def _drop_redistribute_set_false(processes: dict) -> None:
+        """Remove the redistribute entries with set false.
+
+        set false means that the device does not have the line. In merged this
+        happens after want is merged onto have, so the line of the device is
+        removed.
+        """
+        for proc in processes.values():
+            if proc.get("redistribute"):
+                proc["redistribute"] = {
+                    key: entry
+                    for key, entry in proc["redistribute"].items()
+                    if entry.get("set") is not False
+                }
+
+    def _redistribute_compare(self, want: dict, have: dict) -> None:
+        """Send the redistribute lines that differ, and remove the unwanted ones.
+
+        Sending a line again replaces the whole line, and leaving an option
+        out sets its default (verified on IX2215 10.11.18), so a changed entry
+        needs no "no" first.
+        """
+        wdist = want.get("redistribute", {})
+        hdist = have.get("redistribute", {})
+        for key, wanting in wdist.items():
+            if wanting != hdist.pop(key, None):
+                self.addcmd(wanting, "redistribute", negate=False)
+        for haveing in hdist.values():
+            self.addcmd(haveing, "redistribute", negate=True)
 
     def _areas_compare(self, want: dict, have: dict) -> None:
         wareas = want.get("areas", {})
@@ -299,6 +393,18 @@ class Ospfv3(ResourceModule):
             if proc.get("network"):
                 proc["network"] = {
                     entry["interface"]: entry for entry in proc.get("network", [])
+                }
+            if proc.get("redistribute"):
+                # set true only fills an entry without options; the entry itself
+                # stands for the line, so it is left out of the comparison. set
+                # false stays until _drop_redistribute_set_false removes the entry
+                proc["redistribute"] = {
+                    self._redistribute_key(protocol, options): dict(
+                        {k: v for k, v in options.items() if k != "set" or v is False},
+                        protocol=protocol,
+                    )
+                    for entry in proc["redistribute"]
+                    for protocol, options in entry.items()
                 }
             if proc.get("passive_interfaces"):
                 proc["passive_interfaces"] = {
