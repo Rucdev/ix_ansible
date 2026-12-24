@@ -213,4 +213,29 @@ class DeviceTemplate(IxNetworkTemplate):
                 },
             },
         },
+        {
+            # One line per group, with its ports in ascending order
+            # (IX sorts them whatever order they were entered in).
+            "name": "vlan_groups",
+            "getval": re.compile(
+                r"""
+                ^\s+vlan-group\s(?P<group>\d+)
+                \sport\s(?P<ports>\d+(\s\d+)*)$""",
+                re.VERBOSE,
+            ),
+            "setval": "vlan-group {{ group }} port {{ ports | join(' ') }}",
+            # Without ports the whole group is removed.
+            "remval": "vlan-group {{ group }}"
+            "{{ ' port ' ~ ports | join(' ') if ports is defined else '' }}",
+            "result": {
+                "{{ name }}": {
+                    "vlan_groups": {
+                        "{{ group }}": {
+                            "group": "{{ group }}",
+                            "ports": "{{ ports }}",
+                        },
+                    },
+                },
+            },
+        },
     ]
