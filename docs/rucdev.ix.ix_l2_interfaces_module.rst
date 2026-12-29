@@ -216,7 +216,7 @@ Notes
    - Only bridge group membership is managed. ``bridge-group N port-protected``, ``bridge-group N port-table-size``, ``bridge-group N permanent-address`` and global bridge settings such as ``bridge irb enable`` are not, and ``no bridge-group N`` leaves those lines in place.
    - IX ties an interface to the group named in any of its ``bridge-group N ...`` lines, even without the ``bridge-group N`` membership line, and rejects any other group with ``% Multiple VLAN not supported``. Remove those lines (for example ``no bridge-group N port-protected``) before moving such an interface to another group; otherwise the task fails with that error.
    - Sub-interfaces are never created or removed on purpose, but setting ``dot1q`` or ``bridge_group`` on a sub-interface that does not exist yet creates it.
-   - The port VLAN of a switching hub device (``vlan-group`` under ``device GigaEthernet2``) is not managed. The interfaces it creates, such as ``GigaEthernet2:1.0``, can be used as ``name`` like any other interface.
+   - The port VLAN of a switching hub device (``vlan-group`` under ``device GigaEthernet2``) is managed by *vlan_groups* of :ref:`rucdev.ix.ix_device <rucdev.ix.ix_device_module>`, not by this module. The interfaces it creates, such as ``GigaEthernet2:1.0``, can be used as ``name`` like any other interface.
 
 
 

@@ -47,7 +47,8 @@ notes:
   - Sub-interfaces are never created or removed on purpose, but setting C(dot1q) or
     C(bridge_group) on a sub-interface that does not exist yet creates it.
   - The port VLAN of a switching hub device (C(vlan-group) under
-    C(device GigaEthernet2)) is not managed. The interfaces it creates, such as
+    C(device GigaEthernet2)) is managed by I(vlan_groups) of
+    M(rucdev.ix.ix_device), not by this module. The interfaces it creates, such as
     C(GigaEthernet2:1.0), can be used as C(name) like any other interface.
 options:
   config:
