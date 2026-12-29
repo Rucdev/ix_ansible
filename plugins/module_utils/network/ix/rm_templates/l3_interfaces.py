@@ -99,6 +99,25 @@ class L3InterfacesTemplate(IxNetworkTemplate):
             },
         },
         {
+            "name": "ipv4.tcp_adjust_mss",
+            "getval": re.compile(
+                r"""\s+ip\stcp\sadjust-mss
+                    (\s(?P<mss>\d+|auto))
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ip tcp adjust-mss {{ ipv4.tcp_adjust_mss }}",
+            "result": {
+                "{{ name }}": {
+                    "ipv4": [
+                        {
+                            "tcp_adjust_mss": "{{ mss }}",
+                        },
+                    ],
+                },
+            },
+        },
+        {
             # The group is not called "name": the "name" of the interface line
             # is shared with every line of the interface and would replace it.
             "name": "ipv4.source_interface",
@@ -169,6 +188,25 @@ class L3InterfacesTemplate(IxNetworkTemplate):
                                 "enable": "{{ True if enable is defined }}",
                                 "default": "{{ True if default is defined }}",
                             },
+                        },
+                    ],
+                },
+            },
+        },
+        {
+            "name": "ipv6.tcp_adjust_mss",
+            "getval": re.compile(
+                r"""\s+ipv6\stcp\sadjust-mss
+                    (\s(?P<mss>\d+|auto))
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ipv6 tcp adjust-mss {{ ipv6.tcp_adjust_mss }}",
+            "result": {
+                "{{ name }}": {
+                    "ipv6": [
+                        {
+                            "tcp_adjust_mss": "{{ mss }}",
                         },
                     ],
                 },

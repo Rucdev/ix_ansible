@@ -180,7 +180,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configure <code>ip unnumbered</code>, which uses the IPv4 address of another interface.</div>
-                        <div>IX holds either <code>ip unnumbered</code> or the addresses, and replaces one with the other. It cannot be given with <em>address</em> on the same interface, nor with options other than <em>mtu</em> in the same entry.</div>
+                        <div>IX holds either <code>ip unnumbered</code> or the addresses, and replaces one with the other. It cannot be given with <em>address</em> on the same interface, nor with options other than <em>mtu</em> and <em>tcp_adjust_mss</em> in the same entry.</div>
                         <div>Give <em>name</em>, or <em>set</em> for the form without an interface. With <em>merged</em>, the given form replaces the configured one.</div>
                         <div>IX accepts it only on point-to-point interfaces, such as PPP and tunnel interfaces.</div>
                 </td>
@@ -229,6 +229,26 @@ Parameters
                 </td>
             </tr>
 
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>tcp_adjust_mss</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">string</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>MSS that IX sets in the TCP packets of IPv4 on the interface (<code>ip tcp adjust-mss</code>).</div>
+                        <div><code>auto</code>, or a number from 64 to 65495. With <code>auto</code>, IX uses the MTU of the interface minus 40.</div>
+                        <div>IX has one <code>ip tcp adjust-mss</code> for an interface. It can be given in any entry, with or without <em>address</em>. The module fails when the entries of an interface give different values.</div>
+                        <div><em>state=replaced</em>, <em>state=overridden</em> and <em>state=deleted</em> remove a <code>ip tcp adjust-mss</code> that is not given.</div>
+                </td>
+            </tr>
 
             <tr>
                     <td class="elbow-placeholder"></td>
@@ -376,6 +396,26 @@ Parameters
                         <div>The module fails when an address has both <em>anycast=true</em> and <em>eui=true</em>. IX takes <code>ipv6 address ... anycast eui-64</code> but keeps only anycast, so the address would be sent again on every run.</div>
                 </td>
             </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>tcp_adjust_mss</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">string</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>MSS that IX sets in the TCP packets of IPv6 on the interface (<code>ipv6 tcp adjust-mss</code>).</div>
+                        <div><code>auto</code>, or a number from 64 to 65475. With <code>auto</code>, IX uses the MTU of the interface minus 60.</div>
+                        <div>IX has one <code>ipv6 tcp adjust-mss</code> for an interface. It can be given in any entry, with or without <em>address</em>. The module fails when the entries of an interface give different values.</div>
+                        <div><em>state=replaced</em>, <em>state=overridden</em> and <em>state=deleted</em> remove a <code>ipv6 tcp adjust-mss</code> that is not given.</div>
+                </td>
+            </tr>
 
             <tr>
                     <td class="elbow-placeholder"></td>
@@ -449,6 +489,7 @@ Notes
 .. note::
    - Tested against NEC IX version 10.2.39 on IX 2105.
    - Tested against NEC IX version 10.11.18 on IX 2215 (source_interface).
+   - Tested against NEC IX version 10.11.17 on IX 2215 (tcp_adjust_mss).
    - Write *name* as the running-config shows it, such as ``GigaEthernet1.0``. The module fails when the type in the name is written in another case, such as ``gigaethernet1.0``.
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so the module sends the configuration on every run, and *state=overridden* removes the configuration of the interface before sending it again.
 
@@ -503,6 +544,29 @@ Examples
     # Commands sent:
     # - interface BRI0.0
     # - ip unnumbered Loopback0.0
+
+    # Using merged to adjust the TCP MSS
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   ip address 192.0.2.1/24
+    #   shutdown
+
+    - name: Adjust the MSS of the TCP packets of IPv4 and IPv6
+      rucdev.ix.ix_l3_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            ipv4:
+              - tcp_adjust_mss: auto
+            ipv6:
+              - tcp_adjust_mss: 1380
+        state: merged
+
+    # Commands sent:
+    # - interface GigaEthernet2.0
+    # - ip tcp adjust-mss auto
+    # - ipv6 tcp adjust-mss 1380
 
     # Using replaced
 

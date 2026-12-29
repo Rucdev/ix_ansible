@@ -41,6 +41,7 @@ author:
 notes:
   - Tested against NEC IX version 10.2.39 on IX 2105.
   - Tested against NEC IX version 10.11.18 on IX 2215 (source_interface).
+  - Tested against NEC IX version 10.11.17 on IX 2215 (tcp_adjust_mss).
   - Write I(name) as the running-config shows it, such as C(GigaEthernet1.0).
     The module fails when the type in the name is written in another case, such
     as C(gigaethernet1.0).
@@ -88,7 +89,7 @@ options:
               - Configure C(ip unnumbered), which uses the IPv4 address of another interface.
               - IX holds either C(ip unnumbered) or the addresses, and replaces one with the other.
                 It cannot be given with I(address) on the same interface, nor with options other than I(mtu)
-                in the same entry.
+                and I(tcp_adjust_mss) in the same entry.
               - Give I(name), or I(set) for the form without an interface. With I(merged), the given form
                 replaces the configured one.
               - IX accepts it only on point-to-point interfaces, such as PPP and tunnel interfaces.
@@ -116,6 +117,18 @@ options:
               - I(state=replaced), I(state=overridden) and I(state=deleted)
                 remove an C(ip mtu) that is not given.
             type: int
+          tcp_adjust_mss:
+            description:
+              - MSS that IX sets in the TCP packets of IPv4 on the interface
+                (C(ip tcp adjust-mss)).
+              - C(auto), or a number from 64 to 65495. With C(auto), IX uses the MTU of
+                the interface minus 40.
+              - IX has one C(ip tcp adjust-mss) for an interface. It can be given in
+                any entry, with or without I(address). The module fails when the
+                entries of an interface give different values.
+              - I(state=replaced), I(state=overridden) and I(state=deleted)
+                remove a C(ip tcp adjust-mss) that is not given.
+            type: str
           dhcp:
             description:
               - IP address negotiated via DHCP.
@@ -177,6 +190,18 @@ options:
                 C(ipv6 address ... anycast eui-64) but keeps only anycast, so the address would be sent
                 again on every run.
             type: bool
+          tcp_adjust_mss:
+            description:
+              - MSS that IX sets in the TCP packets of IPv6 on the interface
+                (C(ipv6 tcp adjust-mss)).
+              - C(auto), or a number from 64 to 65475. With C(auto), IX uses the MTU of
+                the interface minus 60.
+              - IX has one C(ipv6 tcp adjust-mss) for an interface. It can be given in
+                any entry, with or without I(address). The module fails when the
+                entries of an interface give different values.
+              - I(state=replaced), I(state=overridden) and I(state=deleted)
+                remove a C(ipv6 tcp adjust-mss) that is not given.
+            type: str
   running_config:
     description:
       - This option is used only with state I(parsed).
@@ -258,6 +283,29 @@ EXAMPLES = """
 # Commands sent:
 # - interface BRI0.0
 # - ip unnumbered Loopback0.0
+
+# Using merged to adjust the TCP MSS
+
+# Before state:
+# -------------
+# interface GigaEthernet2.0
+#   ip address 192.0.2.1/24
+#   shutdown
+
+- name: Adjust the MSS of the TCP packets of IPv4 and IPv6
+  rucdev.ix.ix_l3_interfaces:
+    config:
+      - name: GigaEthernet2.0
+        ipv4:
+          - tcp_adjust_mss: auto
+        ipv6:
+          - tcp_adjust_mss: 1380
+    state: merged
+
+# Commands sent:
+# - interface GigaEthernet2.0
+# - ip tcp adjust-mss auto
+# - ipv6 tcp adjust-mss 1380
 
 # Using replaced
 

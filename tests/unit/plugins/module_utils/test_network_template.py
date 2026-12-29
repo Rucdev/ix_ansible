@@ -80,6 +80,8 @@ CONFIGS = {
         interface GigaEthernet1.0
           ip address 192.0.2.1/24
           ip address 192.0.2.129/25 secondary
+          ip tcp adjust-mss auto
+          ipv6 tcp adjust-mss 1380
           ipv6 address 2001:db8::1/64
           ipv6 address 2001:db8:1::1/64 anycast
         !
