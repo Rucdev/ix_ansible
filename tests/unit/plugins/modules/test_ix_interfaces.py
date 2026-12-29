@@ -8,6 +8,7 @@ from __future__ import annotations
 import string
 
 from textwrap import dedent
+from typing import ClassVar
 from unittest.mock import patch
 
 from ansible_collections.rucdev.ix.plugins.modules import ix_interfaces
@@ -520,3 +521,152 @@ class TestIxInterfacesModule(TestIxModule):
             sort=False,
             commands=["interface Tunnel0.0", "description new", "no shutdown"],
         )
+
+    # IX shows bandwidth at the top of the interface block (IX2215 10.11.17).
+    BANDWIDTH_CONFIG = dedent("""\
+        interface GigaEthernet1.0
+          bandwidth 100000
+          description lan
+          no ip address
+          no shutdown
+        !
+        interface GigaEthernet2.0
+          no ip address
+          no shutdown
+        !
+        """)
+
+    BANDWIDTH_FACTS: ClassVar[list] = [
+        {
+            "name": "GigaEthernet1.0",
+            "bandwidth": 100000,
+            "description": "lan",
+            "enabled": True,
+        },
+        {"name": "GigaEthernet2.0", "enabled": True},
+    ]
+
+    def _run_bandwidth(self, config: list, state: str, commands: list) -> list:
+        """Run the module against BANDWIDTH_CONFIG and return its warnings."""
+        self.get_data.return_value = self.BANDWIDTH_CONFIG
+        set_module_args({"config": config, "state": state})
+        return self.execute_module_with_warnings(
+            changed=bool(commands),
+            commands=commands,
+            sort=False,
+        )["warnings"]
+
+    def test_ix_interfaces_bandwidth_parsed(self) -> None:
+        """Parsed reads bandwidth as an int (#90)."""
+        set_module_args({"running_config": self.BANDWIDTH_CONFIG, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == self.BANDWIDTH_FACTS
+
+    def test_ix_interfaces_bandwidth_idempotent(self) -> None:
+        """The gathered config sends nothing and gives no warning (#90)."""
+        self.get_data.return_value = self.BANDWIDTH_CONFIG
+        set_module_args({"state": "gathered"})
+        gathered = self.execute_module(changed=False)["gathered"]
+        assert gathered == self.BANDWIDTH_FACTS
+        for state in ("merged", "replaced", "overridden"):
+            with self.subTest(state=state):
+                assert not self._run_bandwidth(gathered, state, [])
+
+    def test_ix_interfaces_bandwidth_changed(self) -> None:
+        """A bandwidth is set, changed or removed, with a warning for each (#90)."""
+        lan = {"name": "GigaEthernet1.0", "description": "lan"}
+        cases = (
+            (
+                "merged",
+                [{"name": "GigaEthernet2.0", "bandwidth": 1}],
+                ["interface GigaEthernet2.0", "bandwidth 1"],
+                ["GigaEthernet2.0"],
+            ),
+            (
+                "merged",
+                [{"name": "GigaEthernet1.0", "bandwidth": 10000000}],
+                ["interface GigaEthernet1.0", "bandwidth 10000000"],
+                ["GigaEthernet1.0"],
+            ),
+            # merged removes nothing: bandwidth left out keeps the device value
+            ("merged", [lan], [], []),
+            (
+                "replaced",
+                [lan],
+                ["interface GigaEthernet1.0", "no bandwidth"],
+                ["GigaEthernet1.0"],
+            ),
+            (
+                "overridden",
+                [{"name": "GigaEthernet2.0", "bandwidth": 5000}],
+                [
+                    "interface GigaEthernet1.0",
+                    "no description lan",
+                    "no bandwidth",
+                    "shutdown",
+                    "interface GigaEthernet2.0",
+                    "bandwidth 5000",
+                ],
+                ["GigaEthernet1.0", "GigaEthernet2.0"],
+            ),
+            (
+                "deleted",
+                [{"name": "GigaEthernet1.0"}],
+                [
+                    "interface GigaEthernet1.0",
+                    "no description lan",
+                    "no bandwidth",
+                    "shutdown",
+                ],
+                ["GigaEthernet1.0"],
+            ),
+            # a change of another option does not restart the interface
+            (
+                "merged",
+                [{"name": "GigaEthernet1.0", "description": "new"}],
+                ["interface GigaEthernet1.0", "description new"],
+                [],
+            ),
+        )
+        for state, config, commands, warned in cases:
+            with self.subTest(state=state, config=config):
+                assert self._run_bandwidth(config, state, commands) == [
+                    f"bandwidth of {name} changes; IX restarts the interface when its "
+                    "bandwidth changes, which interrupts its traffic"
+                    for name in warned
+                ]
+
+    def test_ix_interfaces_bandwidth_rendered(self) -> None:
+        """Rendered gives the command without the warning, as nothing restarts (#90)."""
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet1.0", "bandwidth": 100000}],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module_with_warnings(changed=False)
+        assert result["rendered"] == [
+            "interface GigaEthernet1.0",
+            "bandwidth 100000",
+            "no shutdown",
+        ]
+        assert not result["warnings"]
+
+    def test_ix_interfaces_bandwidth_out_of_range(self) -> None:
+        """A bandwidth outside 1 to 10000000 fails in every state that takes config (#90)."""
+        for state in ("merged", "replaced", "overridden", "deleted", "rendered"):
+            for bandwidth in (-1, 0, 10000001):
+                with self.subTest(state=state, bandwidth=bandwidth):
+                    set_module_args(
+                        {
+                            "config": [
+                                {"name": "GigaEthernet2.0", "bandwidth": bandwidth},
+                            ],
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        f"bandwidth of GigaEthernet2.0 is {bandwidth}, which is out of "
+                        "range; set a value from 1 to 10000000 (kbps)"
+                    )

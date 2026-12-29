@@ -34,6 +34,10 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
+# The range of "bandwidth", in kbps (10.11 Command Reference, p35)
+BANDWIDTH_MIN = 1
+BANDWIDTH_MAX = 10000000
+
 
 class Interfaces(ResourceModule):
     """The ix_interfaces class."""
@@ -47,7 +51,7 @@ class Interfaces(ResourceModule):
             resource="interfaces",
             tmplt=InterfacesTemplate(),
         )
-        self.parsers = ["description"]
+        self.parsers = ["description", "bandwidth"]
 
     def execute_module(self) -> dict:
         """Execute the module.
@@ -64,6 +68,7 @@ class Interfaces(ResourceModule):
         """Generate the commands to send based on want, have and the state."""
         self.validate_names()
         self.validate_descriptions()
+        self.validate_bandwidths()
         wantd = {entry["name"]: entry for entry in self.want}
         haved = {entry["name"]: entry for entry in self.have}
 
@@ -118,10 +123,35 @@ class Interfaces(ResourceModule):
                     msg=f"description of {want['name']} has a non-ASCII character, which IX does not store as written; use only ASCII characters",
                 )
 
+    def validate_bandwidths(self) -> None:
+        """Fail the module if a bandwidth in want is out of the range that IX takes."""
+        for want in self.want:
+            bandwidth = want.get("bandwidth")
+            if bandwidth is None:
+                continue
+            if not BANDWIDTH_MIN <= bandwidth <= BANDWIDTH_MAX:
+                self._module.fail_json(
+                    msg=f"bandwidth of {want['name']} is {bandwidth}, which is out of range; "
+                    f"set a value from {BANDWIDTH_MIN} to {BANDWIDTH_MAX} (kbps)",
+                )
+
+    def _warn_bandwidth(self, want: dict, have: dict) -> None:
+        """Warn that IX restarts the interface when its bandwidth changes.
+
+        The Command Reference Manual (10.11 p35) says so. rendered sends
+        nothing, so nothing restarts.
+        """
+        if self.state != "rendered" and want.get("bandwidth") != have.get("bandwidth"):
+            self.warnings.append(
+                f"bandwidth of {(want or have)['name']} changes; IX restarts the interface "
+                "when its bandwidth changes, which interrupts its traffic",
+            )
+
     def _compare(self, want: dict, have: dict) -> None:
         """Add the commands that change have into want, using the parsers."""
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
+        self._warn_bandwidth(want, have)
         self._compare_enabled(want, have)
         if want.get("mode") != have.get("mode"):
             if want.get("mode") == "layer3":

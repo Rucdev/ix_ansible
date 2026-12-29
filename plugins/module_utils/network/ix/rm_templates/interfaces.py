@@ -69,6 +69,23 @@ class InterfacesTemplate(IxNetworkTemplate):
             },
         },
         {
+            "name": "bandwidth",
+            "getval": re.compile(
+                r"""
+                \s+bandwidth\s(?P<bandwidth>\d+)
+                $""",
+                re.VERBOSE,
+            ),
+            "setval": "bandwidth {{ bandwidth }}",
+            # the only "no" form in the Command Reference Manual (10.11 p35)
+            "remval": "bandwidth",
+            "result": {
+                "{{ name }}": {
+                    "bandwidth": "{{ bandwidth }}",
+                },
+            },
+        },
+        {
             "name": "enabled",
             "getval": re.compile(
                 r"""

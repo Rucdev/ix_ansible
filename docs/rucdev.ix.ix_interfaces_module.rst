@@ -54,6 +54,24 @@ Parameters
                     <td class="elbow-placeholder"></td>
                 <td colspan="1">
                     <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>bandwidth</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">integer</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>Bandwidth of the interface (<code>bandwidth</code>) in kbps, from 1 to 10000000. IX uses it for the MIB and for calculations such as the OSPF cost, and does not limit the traffic to it.</div>
+                        <div>IX restarts the interface when this value changes, which interrupts its traffic. The module warns when it changes the value, also in check mode. Take care with the interface that you reach the device through.</div>
+                        <div><em>state=replaced</em>, <em>state=overridden</em> and <em>state=deleted</em> remove a <code>bandwidth</code> that is not given (<code>no bandwidth</code>).</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
                     <b>description</b>
                     <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
                     <div style="font-size: small">
@@ -162,6 +180,7 @@ Notes
 
 .. note::
    - Tested against NEC IX 2105 version 10.2.39
+   - Tested against NEC IX 2215 version 10.11.17 (*bandwidth*).
    - Write *name* as the running-config shows it, such as ``GigaEthernet1.0``. The module fails when the type in the name is written in another case, such as ``gigaethernet1.0``.
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so the module sends the configuration on every run, and *state=overridden* removes the configuration of the interface before sending it again.
 
@@ -191,6 +210,25 @@ Examples
     # - interface GigaEthernet2.0
     # - description Configured by Ansible
     # - no shutdown
+
+    # Using merged to change the bandwidth
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet2.0
+    #   no ip address
+    #   no shutdown
+
+    - name: Set the bandwidth that IX uses for the MIB and cost calculations
+      rucdev.ix.ix_interfaces:
+        config:
+          - name: GigaEthernet2.0
+            bandwidth: 100000
+        state: merged
+
+    # Commands sent (IX restarts the interface, and the module warns about it):
+    # - interface GigaEthernet2.0
+    # - bandwidth 100000
 
     # Using replaced
 
@@ -262,7 +300,7 @@ Examples
 
     # Using deleted
 
-    # deleted removes the description and shuts the interface down.
+    # deleted removes the description and the bandwidth, and shuts the interface down.
 
     # Before state:
     # -------------
