@@ -81,6 +81,7 @@ Parameters
                 </td>
                 <td>
                         <div>Configure ipv4 address for interfaces.</div>
+                        <div>To get the address automatically, use <em>dhcp</em>, <em>ipcp</em>, <em>map_e</em> or <em>v6pv</em>. The module fails for another value, such as <code>dhcp</code>.</div>
                 </td>
             </tr>
             <tr>
@@ -97,10 +98,30 @@ Parameters
                 <td>
                 </td>
                 <td>
-                        <div>IP address negotiated via DHCP.</div>
+                        <div>Get the address with DHCP (<code>ip address dhcp</code>).</div>
+                        <div>IX rejects it on interfaces such as PPP and tunnel interfaces.</div>
                 </td>
             </tr>
                                 <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>distance</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">integer</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>Distance of the learned default route, from 0 to 255. It needs <em>receive_default</em>.</div>
+                        <div>The default (0) is treated as not specified, as IX does not show it.</div>
+                </td>
+            </tr>
+            <tr>
                     <td class="elbow-placeholder"></td>
                     <td class="elbow-placeholder"></td>
                     <td class="elbow-placeholder"></td>
@@ -119,10 +140,96 @@ Parameters
                         </ul>
                 </td>
                 <td>
-                        <div>Enable DHCP.</div>
+                        <div>Enable DHCP. Giving another option of <em>dhcp</em> without <em>enable</em> enables it too.</div>
+                        <div><code>false</code> removes <code>ip address dhcp</code>, also with <em>state=merged</em>. It cannot be given with the other options of <em>dhcp</em>.</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>metric</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">integer</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>Metric of the learned default route, from 1 to 255. It needs <em>receive_default</em>.</div>
+                        <div>The default (1) is treated as not specified, as IX does not show it.</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>receive_default</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">boolean</span>
+                    </div>
+                </td>
+                <td>
+                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
+                                    <li>no</li>
+                                    <li>yes</li>
+                        </ul>
+                </td>
+                <td>
+                        <div>Learn the default route from the DHCP server (<code>receive-default</code>).</div>
                 </td>
             </tr>
 
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>ipcp</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">boolean</span>
+                    </div>
+                </td>
+                <td>
+                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
+                                    <li>no</li>
+                                    <li>yes</li>
+                        </ul>
+                </td>
+                <td>
+                        <div>Get the address with IPCP (<code>ip address ipcp</code>), such as on a PPPoE interface. IX rejects it on an interface without PPP.</div>
+                        <div><code>false</code> removes <code>ip address ipcp</code>, also with <em>state=merged</em>.</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>map_e</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">boolean</span>
+                    </div>
+                </td>
+                <td>
+                        <ul style="margin: 0; padding: 0"><b>Choices:</b>
+                                    <li>no</li>
+                                    <li>yes</li>
+                        </ul>
+                </td>
+                <td>
+                        <div>Get the address with MAP-E (<code>ip address map-e</code>). IX takes it only on tunnel interfaces.</div>
+                        <div><code>false</code> removes <code>ip address map-e</code>, also with <em>state=merged</em>.</div>
+                </td>
+            </tr>
             <tr>
                     <td class="elbow-placeholder"></td>
                     <td class="elbow-placeholder"></td>
@@ -226,6 +333,43 @@ Parameters
                         <div>Configure <code>ip unnumbered</code> without an interface. It cannot be given with <em>name</em>.</div>
                         <div>IX rejects the form without an interface on an interface with <code>ip vrf forwarding</code>.</div>
                         <div><code>false</code> fails the module; remove the entry instead.</div>
+                </td>
+            </tr>
+
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>v6pv</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">dictionary</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>Get the address with the IPv6 standard provisioning (<code>ip address v6pv</code>). IX takes it only on tunnel interfaces.</div>
+                </td>
+            </tr>
+                                <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="1">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>lan</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">string</span>
+                         / <span style="color: red">required</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>The LAN interface that the address is assigned to. Write it as IX shows it, such as <code>GigaEthernet1.0</code>.</div>
                 </td>
             </tr>
 
@@ -449,6 +593,10 @@ Notes
 .. note::
    - Tested against NEC IX version 10.2.39 on IX 2105.
    - Tested against NEC IX version 10.11.18 on IX 2215 (source_interface).
+   - Tested against NEC IX version 10.11.17 on IX 2215 (dhcp, ipcp, map_e and v6pv).
+   - IX holds one of the primary IPv4 address, ``ip address dhcp``, ``ip address ipcp``, ``ip address map-e``, ``ip address v6pv`` and ``ip unnumbered`` on an interface, and each replaces the others. The module fails when an interface is given more than one of them. With *state=merged*, the given one replaces the configured one.
+   - Secondary addresses stay when the primary address is replaced by *dhcp*, *ipcp*, *map_e* or *v6pv*, and can be given next to them in entries of their own.
+   - *state=replaced*, *state=overridden* and *state=deleted* remove *dhcp*, *ipcp*, *map_e* and *v6pv* when they are not given. Take care with the interface that you reach the device through.
    - Write *name* as the running-config shows it, such as ``GigaEthernet1.0``. The module fails when the type in the name is written in another case, such as ``gigaethernet1.0``.
    - IX also takes some other names for an interface and shows them under its own name, such as ``FastEthernet0/1.0`` for ``GigaEthernet1.0`` on IX2215. The module does not check such names. They never match the running-config, so the module sends the configuration on every run, and *state=overridden* removes the configuration of the interface before sending it again.
 
@@ -503,6 +651,37 @@ Examples
     # Commands sent:
     # - interface BRI0.0
     # - ip unnumbered Loopback0.0
+
+    # Using merged to get the address automatically
+
+    # Before state:
+    # -------------
+    # interface GigaEthernet0.0
+    #   no ip address
+    # !
+    # interface GigaEthernet0.1
+    #   encapsulation pppoe
+    #   no ip address
+
+    - name: Get the IPv4 address with DHCP and with IPCP
+      rucdev.ix.ix_l3_interfaces:
+        config:
+          - name: GigaEthernet0.0
+            ipv4:
+              - dhcp:
+                  enable: true
+                  receive_default: true
+                  metric: 5
+          - name: GigaEthernet0.1
+            ipv4:
+              - ipcp: true
+        state: merged
+
+    # Commands sent:
+    # - interface GigaEthernet0.0
+    # - ip address dhcp receive-default metric 5
+    # - interface GigaEthernet0.1
+    # - ip address ipcp
 
     # Using replaced
 

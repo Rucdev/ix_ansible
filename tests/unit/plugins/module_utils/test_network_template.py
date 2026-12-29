@@ -92,6 +92,18 @@ CONFIGS = {
         interface Tunnel0.0
           ip unnumbered
         !
+        interface GigaEthernet0.0
+          ip address dhcp receive-default distance 10 metric 5
+        !
+        interface GigaEthernet0.1
+          ip address ipcp
+        !
+        interface Tunnel1.0
+          ip address map-e
+        !
+        interface Tunnel2.0
+          ip address v6pv lan GigaEthernet1.0
+        !
         """,
     "ix_ospf_interfaces": """\
         interface GigaEthernet1.0

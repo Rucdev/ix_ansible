@@ -28,6 +28,7 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.rm_templates.
     L3InterfacesTemplate,
 )
 from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils import (
+    remove_defaults,
     validate_interface_name,
     validate_ipv4,
     validate_ipv6,
@@ -35,7 +36,24 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
 
 # What an entry of each address family needs, named in the message about an
 # entry without a value
-ENTRY_KEYS = {"ipv4": "address or source_interface", "ipv6": "address"}
+ENTRY_KEYS = {
+    "ipv4": "address, dhcp, ipcp, map_e, source_interface or v6pv",
+    "ipv6": "address",
+}
+
+# The options of an ipv4 entry for the forms of "ip address" that get the
+# address automatically, with their commands. IX holds one of them in the
+# place of the primary address.
+DYNAMIC_FORMS = {
+    "dhcp": "ip address dhcp",
+    "ipcp": "ip address ipcp",
+    "map_e": "ip address map-e",
+    "v6pv": "ip address v6pv",
+}
+
+# IX does not show these values of "ip address dhcp receive-default" (IX2215
+# 10.11.17), the defaults in the 10.11 Command Reference (p159).
+DHCP_DEFAULTS = {"metric": 1, "distance": 0}
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -55,7 +73,6 @@ class L3Interfaces(ResourceModule):
         )
         self.parsers = [
             "ipv4.address",
-            # "ipv4.dhcp",
             "ipv6.address",
             "ipv6.autoconfig",
         ]
@@ -82,7 +99,9 @@ class L3Interfaces(ResourceModule):
         self.validate_anycast_eui(wantd)
         self.validate_mtu(wantd)
         self.validate_primaries(wantd)
+        self.validate_dynamic(wantd)
         for each in wantd, haved:
+            self._take_dynamic(each)
             self._take_mtu(each)
             self.list_to_dict(each)
         if self.state == "merged":
@@ -92,6 +111,7 @@ class L3Interfaces(ResourceModule):
         if self.state == "merged":
             merged = dict_merge(haved, wantd)
             self._replace_source_interfaces(merged, wantd)
+            self._replace_dynamic(merged, wantd)
             wantd = merged
 
         if self.state == "deleted":
@@ -105,6 +125,8 @@ class L3Interfaces(ResourceModule):
                     self._compare(want={}, have=have)
 
         self._drop_disabled_autoconfig(wantd)
+        self._drop_disabled_dynamic(wantd)
+        self.validate_dhcp_options(wantd)
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
 
@@ -142,20 +164,26 @@ class L3Interfaces(ResourceModule):
             # only ipv4 has it: "ip unnumbered", compared on its own
             wunnum = wacls.pop("source_interface", None)
             hunnum = hacls.pop("source_interface", None)
+            wdynamic = want.pop("dynamic", {}) if afi == "ipv4" else {}
+            hdynamic = have.pop("dynamic", {}) if afi == "ipv4" else {}
             changed = self._ipv6_form_changes(wacls, hacls) if afi == "ipv6" else {}
             begin = len(self.commands)
+            # before the secondaries, which IX takes only with a primary or
+            # one of these forms in its place
+            self._compare_dynamic(wdynamic, hdynamic)
             self._compare_primaries(afi, wacls, hacls)
-            self._compare_secondaries(afi, wacls, hacls)
+            self._compare_secondaries(afi, wacls, hacls, dynamic=bool(wdynamic))
             if wunnum and wunnum != hunnum:
                 # "ip unnumbered" replaces every address of the interface
                 # (verified on IX2215 10.11.18)
                 self.addcmd({afi: wunnum}, "ipv4.source_interface", negate=False)
             additions = self.commands[begin:]
             del self.commands[begin:]
-            if hunnum and not wunnum:
+            if hunnum and not wunnum and not wdynamic:
                 # removed with the removals, before the addresses are set: a
                 # secondary address is rejected while the interface is
-                # unnumbered
+                # unnumbered. A dynamic form replaces ip unnumbered by itself
+                # and is sent before the secondaries.
                 self.addcmd({afi: hunnum}, "ipv4.source_interface", negate=True)
             if wunnum:
                 # The addresses are not removed one by one: ip unnumbered
@@ -170,10 +198,14 @@ class L3Interfaces(ResourceModule):
             # of which _ipv4_removals leaves out the IPv4 addresses that want
             # still has or that IX has already dropped
             if afi == "ipv4":
-                hacls = self._ipv4_removals(wacls, hacls)
+                hacls = self._ipv4_removals(wacls, hacls, dynamic=bool(wdynamic))
             for entry in [*changed.values(), *hacls.values()]:
                 self.validate_ips(afi, have=entry)
                 self.compare(parsers=self.parsers, want={}, have={afi: entry})
+            replaced = wdynamic or wunnum or self._has_primary(wacls)
+            if hdynamic and not replaced:
+                # after the secondaries, which IX removes with it
+                self._remove_dynamic(hdynamic)
             # Send the removals before the additions, as cisco.ios does. IX
             # rejects an IPv6 address while the interface still has the same
             # address, with another prefix length for example (IX2215
@@ -182,7 +214,28 @@ class L3Interfaces(ResourceModule):
             self.commands.extend(additions)
 
     @staticmethod
-    def _ipv4_removals(wacls: dict, hacls: dict) -> dict:
+    def _has_primary(wacls: dict) -> bool:
+        """Return whether the addresses have a primary address."""
+        return any(w.get("address") and not w.get("secondary") for w in wacls.values())
+
+    def _compare_dynamic(self, want: dict, have: dict) -> None:
+        """Add the line of the form that gets the address automatically, if it differs.
+
+        The line replaces the primary address or the form that the interface
+        has, and all of its own options, so nothing is removed first (verified
+        on IX2215 10.11.17).
+        """
+        if want != have:
+            for form in want:
+                self.addcmd({"ipv4": want}, f"ipv4.{form}", negate=False)
+
+    def _remove_dynamic(self, have: dict) -> None:
+        """Remove the form that gets the address automatically."""
+        for form in have:
+            self.addcmd({"ipv4": have}, f"ipv4.{form}", negate=True)
+
+    @classmethod
+    def _ipv4_removals(cls, wacls: dict, hacls: dict, *, dynamic: bool) -> dict:
         """Return the configured IPv4 addresses to remove, in the order to remove them.
 
         IX (verified on IX2215 10.11.18) finds an address by its IP address
@@ -197,8 +250,9 @@ class L3Interfaces(ResourceModule):
           moves between primary and secondary or its prefix length changes,
           because want's line has already replaced it and the removal would
           take the new one away again;
-        - the primary is not removed when want has another primary, which has
-          already replaced it;
+        - the primary is not removed when want has another primary, or a form
+          that gets the address automatically (dynamic, verified on IX2215
+          10.11.17), which has already replaced it;
         - the secondaries are removed before the primary, which takes them
           with it.
         """
@@ -210,7 +264,7 @@ class L3Interfaces(ResourceModule):
             for k, v in hacls.items()
             if k not in wacls and v.get("address", k).split("/")[0] not in want_ips
         }
-        if any(w.get("address") and not w.get("secondary") for w in wacls.values()):
+        if dynamic or cls._has_primary(wacls):
             removals = {k: v for k, v in removals.items() if v.get("secondary")}
         order = sorted(removals, key=lambda k: not removals[k].get("secondary"))
         return {k: removals[k] for k in order}
@@ -260,8 +314,19 @@ class L3Interfaces(ResourceModule):
                 have={afi: hacl},
             )
 
-    def _compare_secondaries(self, afi: str, wacls: dict, hacls: dict) -> None:
-        """Compare the secondary addresses; matched ones are removed from hacls."""
+    def _compare_secondaries(
+        self,
+        afi: str,
+        wacls: dict,
+        hacls: dict,
+        *,
+        dynamic: bool,
+    ) -> None:
+        """Compare the secondary addresses; matched ones are removed from hacls.
+
+        dynamic tells that want has a form that gets the address automatically,
+        which takes the place of the primary.
+        """
         for key, entry in wacls.items():
             if entry.get("secondary", False) is False:
                 continue
@@ -270,11 +335,9 @@ class L3Interfaces(ResourceModule):
             # hacl is set as primary, if wacls has no other primary entry we must keep
             # this entry as primary (so we'll compare entry to hacl and not
             # generate commands)
-            if hacl.get("secondary", False) is False and list(
-                filter(
-                    lambda w: w.get("secondary", False) is False,
-                    wacls.values(),
-                ),
+            if hacl.get("secondary", False) is False and (
+                dynamic
+                or any(w.get("secondary", False) is False for w in wacls.values())
             ):
                 # another primary is in wacls
                 hacl = {}
@@ -437,10 +500,10 @@ class L3Interfaces(ResourceModule):
                 "for the form without one",
             )
         if source.get("name"):
-            self.validate_source_interface_name(name, source["name"])
+            self.validate_borrowed_name(name, "source_interface name", source["name"])
 
-    def validate_source_interface_name(self, name: str, source: str) -> None:
-        """Fail the module unless the interface of ip unnumbered is written as IX shows it.
+    def validate_borrowed_name(self, name: str, option: str, source: str) -> None:
+        """Fail the module unless the interface that option names is written as IX shows it.
 
         IX removes spaces at the ends of the name (verified on IX2215
         10.11.18), so a name written with them would never be idempotent. The
@@ -450,14 +513,166 @@ class L3Interfaces(ResourceModule):
         """
         if source != source.strip():
             self._module.fail_json(
-                msg=f"ipv4 source_interface name {source!r} of {name} starts or "
+                msg=f"ipv4 {option} {source!r} of {name} starts or "
                 "ends with a space, which IX removes; remove the spaces",
             )
         validate_interface_name(
             self._module,
             source,
-            f"{name} ipv4 source_interface name",
+            f"{name} ipv4 {option}",
         )
+
+    @staticmethod
+    def _is_enabled(forms: dict, form: str) -> bool:
+        """Return whether the value of a form in forms (see DYNAMIC_FORMS) asks for it.
+
+        ipcp and map_e are bools. dhcp asks for it unless enable is false, as
+        ipv6 autoconfig does.
+        """
+        if form == "dhcp":
+            return forms[form].get("enable") is not False
+        return bool(forms[form])
+
+    def validate_dynamic(self, wantd: dict) -> None:
+        """Fail the module unless the ipv4 entries of an interface give one form.
+
+        IX holds one of the primary address, ip unnumbered and the forms in
+        DYNAMIC_FORMS, and each replaces the others (verified on IX2215
+        10.11.17), so giving two would never be idempotent. Secondary
+        addresses stay next to a form in DYNAMIC_FORMS, in entries of their
+        own. A form that is turned off does not count.
+        """
+        for name, want in wantd.items():
+            entries = want.get("ipv4", [])
+            given = []
+            for entry in entries:
+                forms = [
+                    form
+                    for form in DYNAMIC_FORMS
+                    if form in entry and self._is_enabled(entry, form)
+                ]
+                if forms and "secondary" in entry:
+                    self._module.fail_json(
+                        msg=f"ipv4 {forms[0]} of {name} cannot be given with secondary in the "
+                        "same entry; give the secondary address in an entry of its own",
+                    )
+                if entry.get("address") and entry.get("secondary") is not True:
+                    forms.insert(0, "address")
+                if "source_interface" in entry:
+                    forms.append("source_interface")
+                given.extend(forms)
+            if len(given) > 1 and any(form in DYNAMIC_FORMS for form in given):
+                self._module.fail_json(
+                    msg=f"ipv4 of {name} has {' and '.join(given)}; IX holds only one primary "
+                    "address, dhcp, ipcp, map_e, source_interface or v6pv for an interface",
+                )
+            self.validate_dynamic_values(name, entries)
+
+    def validate_dynamic_values(self, name: str, entries: list) -> None:
+        """Fail the module if dhcp or v6pv of an entry cannot be sent as given."""
+        for entry in entries:
+            dhcp = entry.get("dhcp", {})
+            others = [
+                k for k in ("receive_default", "metric", "distance") if dhcp.get(k)
+            ]
+            if dhcp.get("enable") is False and others:
+                self._module.fail_json(
+                    msg=f"ipv4 dhcp of {name} has enable: false with {', '.join(others)}; "
+                    "remove them to remove ip address dhcp, or set enable: true",
+                )
+            if "v6pv" in entry:
+                self.validate_borrowed_name(name, "v6pv lan", entry["v6pv"]["lan"])
+
+    def validate_dhcp_options(self, wantd: dict) -> None:
+        """Fail the module if dhcp has metric or distance without receive_default.
+
+        They are options of receive-default, and IX rejects them without it.
+        This is checked after merged has filled in the options of the device.
+        """
+        for name, want in wantd.items():
+            dhcp = want.get("dynamic", {}).get("dhcp", {})
+            others = [k for k in DHCP_DEFAULTS if k in dhcp]
+            if others and not dhcp.get("receive_default"):
+                self._module.fail_json(
+                    msg=f"ipv4 dhcp of {name} has {' and '.join(others)} without "
+                    "receive_default; set receive_default: true",
+                )
+
+    @classmethod
+    def _take_dynamic(cls, param: dict) -> None:
+        """Move the forms in DYNAMIC_FORMS out of the ipv4 entries of each interface.
+
+        They take the place of the primary address, so they are compared on
+        their own. An entry left empty is dropped. A form that is turned off
+        is kept only when no other form is given, as it then asks merged to
+        remove the form.
+        """
+        for val in param.values():
+            if "ipv4" not in val:
+                continue
+            on, off = {}, {}
+            entries = []
+            for each in val["ipv4"]:
+                for form in DYNAMIC_FORMS:
+                    if form in each:
+                        taken = on if cls._is_enabled(each, form) else off
+                        taken[form] = each[form]
+                entry = {k: v for k, v in each.items() if k not in DYNAMIC_FORMS}
+                if entry:
+                    entries.append(entry)
+            val["ipv4"] = entries
+            if "dhcp" in on:
+                on["dhcp"] = {**on["dhcp"], "enable": True}
+                remove_defaults(on["dhcp"], DHCP_DEFAULTS)
+            if on or off:
+                val["dynamic"] = on or off
+
+    @classmethod
+    def _replace_dynamic(cls, merged: dict, wantd: dict) -> None:
+        """Leave one form for each interface in merged, the one that want gives.
+
+        The primary address, ip unnumbered and the forms in DYNAMIC_FORMS
+        replace each other on IX, so a wanted one replaces the configured one,
+        as for ip unnumbered. The options of dhcp that want leaves out are
+        kept when the device has dhcp too.
+        """
+        for name, want in wantd.items():
+            dynamic = want.get("dynamic", {})
+            wacls = want.get("ipv4", {})
+            entry = merged[name]
+            if any(cls._is_enabled(dynamic, form) for form in dynamic):
+                entry["dynamic"] = {form: entry["dynamic"][form] for form in dynamic}
+                entry["ipv4"] = {
+                    key: acl
+                    for key, acl in entry.get("ipv4", {}).items()
+                    if key in wacls or acl.get("secondary")
+                }
+                dhcp = dynamic.get("dhcp", {})
+                if dhcp.get("receive_default") is False:
+                    # without receive-default, IX has no place for its options
+                    for option in DHCP_DEFAULTS:
+                        if option not in dhcp:
+                            entry["dynamic"]["dhcp"].pop(option, None)
+            elif cls._has_primary(wacls) or "source_interface" in wacls:
+                entry.pop("dynamic", None)
+
+    @classmethod
+    def _drop_disabled_dynamic(cls, wantd: dict) -> None:
+        """Take the forms that are turned off out of want, so that they are removed.
+
+        receive_default false is the same as leaving it out.
+        """
+        for want in wantd.values():
+            given = want.pop("dynamic", {})
+            dynamic = {
+                form: value
+                for form, value in given.items()
+                if cls._is_enabled(given, form)
+            }
+            if "dhcp" in dynamic and not dynamic["dhcp"].get("receive_default"):
+                dynamic["dhcp"].pop("receive_default", None)
+            if dynamic:
+                want["dynamic"] = dynamic
 
     def validate_autoconfig(self, wantd: dict) -> None:
         """Fail the module if an ipv6 autoconfig in wantd is both off and on.
@@ -535,9 +750,7 @@ class L3Interfaces(ResourceModule):
             primaries = [
                 entry["address"]
                 for entry in want.get("ipv4", [])
-                if entry.get("address")
-                and entry["address"] != "dhcp"
-                and entry.get("secondary") is not True
+                if entry.get("address") and entry.get("secondary") is not True
             ]
             if len(primaries) > 1:
                 self._module.fail_json(
@@ -567,20 +780,8 @@ class L3Interfaces(ResourceModule):
                 }
                 temp.update({"source_interface": {"source_interface": source}})
                 continue
-            if each.get("address") and each.get("address") != "dhcp":
+            if each.get("address"):
                 temp.update({each["address"]: each})
-            elif each.get("address") == "dhcp":
-                # deprecated attribute
-                temp.update(
-                    {
-                        "dhcp": {
-                            "dhcp": {
-                                "client_id": each.get("dhcp_client"),
-                                "hostname": each.get("dhcp_hostname"),
-                            },
-                        },
-                    },
-                )
             if not each.get("address"):
                 temp.update({next(iter(each.keys())): each})
         return temp

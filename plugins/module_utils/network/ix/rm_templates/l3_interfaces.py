@@ -57,8 +57,8 @@ class L3InterfacesTemplate(IxNetworkTemplate):
         {
             "name": "ipv4.address",
             # Only the form with an address. "ip address" also takes dhcp,
-            # ipcp, map-e and v6pv instead of an address (CRM 10.11 p159);
-            # those lines are left unread.
+            # ipcp, map-e and v6pv instead of an address (CRM 10.11 p159),
+            # which the parsers below read.
             "getval": re.compile(
                 r"""\s+ip\saddress
                     (\s(?P<ipv4>\d+\.\d+\.\d+\.\d+/\d+))
@@ -74,6 +74,97 @@ class L3InterfacesTemplate(IxNetworkTemplate):
                         {
                             "address": "{{ ipv4 }}",
                             "secondary": "{{ True if secondary is defined }}",
+                        },
+                    ],
+                },
+            },
+        },
+        {
+            # IX shows distance before metric (IX2215 10.11.17), and the Command
+            # Reference Manual writes metric first, so either order is read.
+            "name": "ipv4.dhcp",
+            "getval": re.compile(
+                r"""\s+ip\saddress
+                    (\s(?P<dhcp>dhcp))
+                    (\s(?P<receive_default>receive-default)
+                        (\s(distance\s(?P<distance>\d+)|metric\s(?P<metric>\d+)))*
+                    )?
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ip address dhcp"
+            "{{ ' receive-default' if ipv4.dhcp.receive_default|d(False) else '' }}"
+            "{{ ' metric ' + ipv4.dhcp.metric|string if ipv4.dhcp.metric is defined else '' }}"
+            "{{ ' distance ' + ipv4.dhcp.distance|string if ipv4.dhcp.distance is defined else '' }}",
+            # removes the line whatever its options are (IX2215 10.11.17)
+            "remval": "ip address dhcp",
+            "result": {
+                "{{ name }}": {
+                    "ipv4": [
+                        {
+                            "dhcp": {
+                                "enable": "{{ True if dhcp is defined }}",
+                                "receive_default": "{{ True if receive_default is defined }}",
+                                "metric": "{{ metric }}",
+                                "distance": "{{ distance }}",
+                            },
+                        },
+                    ],
+                },
+            },
+        },
+        {
+            "name": "ipv4.ipcp",
+            "getval": re.compile(
+                r"""\s+ip\saddress
+                    (\s(?P<ipcp>ipcp))
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ip address ipcp",
+            "result": {
+                "{{ name }}": {
+                    "ipv4": [
+                        {
+                            "ipcp": "{{ True if ipcp is defined }}",
+                        },
+                    ],
+                },
+            },
+        },
+        {
+            "name": "ipv4.map_e",
+            "getval": re.compile(
+                r"""\s+ip\saddress
+                    (\s(?P<map_e>map-e))
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ip address map-e",
+            "result": {
+                "{{ name }}": {
+                    "ipv4": [
+                        {
+                            "map_e": "{{ True if map_e is defined }}",
+                        },
+                    ],
+                },
+            },
+        },
+        {
+            "name": "ipv4.v6pv",
+            "getval": re.compile(
+                r"""\s+ip\saddress\sv6pv\slan
+                    (\s(?P<lan>\S+))
+                    $""",
+                re.VERBOSE,
+            ),
+            "setval": "ip address v6pv lan {{ ipv4.v6pv.lan }}",
+            "result": {
+                "{{ name }}": {
+                    "ipv4": [
+                        {
+                            "v6pv": {"lan": "{{ lan }}"},
                         },
                     ],
                 },
