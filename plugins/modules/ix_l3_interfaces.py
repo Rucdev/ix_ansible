@@ -41,6 +41,16 @@ author:
 notes:
   - Tested against NEC IX version 10.2.39 on IX 2105.
   - Tested against NEC IX version 10.11.18 on IX 2215 (source_interface).
+  - Tested against NEC IX version 10.11.17 on IX 2215 (dhcp, ipcp, map_e and v6pv).
+  - IX holds one of the primary IPv4 address, C(ip address dhcp), C(ip address ipcp),
+    C(ip address map-e), C(ip address v6pv) and C(ip unnumbered) on an interface, and each
+    replaces the others. The module fails when an interface is given more than one of
+    them. With I(state=merged), the given one replaces the configured one.
+  - Secondary addresses stay when the primary address is replaced by I(dhcp), I(ipcp),
+    I(map_e) or I(v6pv), and can be given next to them in entries of their own.
+  - I(state=replaced), I(state=overridden) and I(state=deleted) remove I(dhcp), I(ipcp),
+    I(map_e) and I(v6pv) when they are not given. Take care with the interface that you
+    reach the device through.
   - Write I(name) as the running-config shows it, such as C(GigaEthernet1.0).
     The module fails when the type in the name is written in another case, such
     as C(gigaethernet1.0).
@@ -71,6 +81,8 @@ options:
           address:
             description:
               - Configure ipv4 address for interfaces.
+              - To get the address automatically, use I(dhcp), I(ipcp), I(map_e) or
+                I(v6pv). The module fails for another value, such as C(dhcp).
             type: str
           secondary:
             description:
@@ -118,13 +130,57 @@ options:
             type: int
           dhcp:
             description:
-              - IP address negotiated via DHCP.
+              - Get the address with DHCP (C(ip address dhcp)).
+              - IX rejects it on interfaces such as PPP and tunnel interfaces.
             type: dict
             suboptions:
               enable:
                 description:
-                  - Enable DHCP.
+                  - Enable DHCP. Giving another option of I(dhcp) without I(enable)
+                    enables it too.
+                  - C(false) removes C(ip address dhcp), also with I(state=merged). It
+                    cannot be given with the other options of I(dhcp).
                 type: bool
+              receive_default:
+                description:
+                  - Learn the default route from the DHCP server (C(receive-default)).
+                type: bool
+              metric:
+                description:
+                  - Metric of the learned default route, from 1 to 255. It needs
+                    I(receive_default).
+                  - The default (1) is treated as not specified, as IX does not show it.
+                type: int
+              distance:
+                description:
+                  - Distance of the learned default route, from 0 to 255. It needs
+                    I(receive_default).
+                  - The default (0) is treated as not specified, as IX does not show it.
+                type: int
+          ipcp:
+            description:
+              - Get the address with IPCP (C(ip address ipcp)), such as on a PPPoE
+                interface. IX rejects it on an interface without PPP.
+              - C(false) removes C(ip address ipcp), also with I(state=merged).
+            type: bool
+          map_e:
+            description:
+              - Get the address with MAP-E (C(ip address map-e)). IX takes it only on
+                tunnel interfaces.
+              - C(false) removes C(ip address map-e), also with I(state=merged).
+            type: bool
+          v6pv:
+            description:
+              - Get the address with the IPv6 standard provisioning (C(ip address
+                v6pv)). IX takes it only on tunnel interfaces.
+            type: dict
+            suboptions:
+              lan:
+                description:
+                  - The LAN interface that the address is assigned to. Write it as IX
+                    shows it, such as C(GigaEthernet1.0).
+                type: str
+                required: true
       ipv6:
         description:
           - IPv6 address to be set for the Layer-3 logical interface mentioned in I(name) option.
@@ -258,6 +314,37 @@ EXAMPLES = """
 # Commands sent:
 # - interface BRI0.0
 # - ip unnumbered Loopback0.0
+
+# Using merged to get the address automatically
+
+# Before state:
+# -------------
+# interface GigaEthernet0.0
+#   no ip address
+# !
+# interface GigaEthernet0.1
+#   encapsulation pppoe
+#   no ip address
+
+- name: Get the IPv4 address with DHCP and with IPCP
+  rucdev.ix.ix_l3_interfaces:
+    config:
+      - name: GigaEthernet0.0
+        ipv4:
+          - dhcp:
+              enable: true
+              receive_default: true
+              metric: 5
+      - name: GigaEthernet0.1
+        ipv4:
+          - ipcp: true
+    state: merged
+
+# Commands sent:
+# - interface GigaEthernet0.0
+# - ip address dhcp receive-default metric 5
+# - interface GigaEthernet0.1
+# - ip address ipcp
 
 # Using replaced
 

@@ -68,6 +68,10 @@ class TerminalModule(TerminalBase):
         re.compile(rb"% Point-to-point \(non-multi-access\) interfaces only"),
         re.compile(rb"% Secondary addresses not allowed with unnumbered"),
         re.compile(rb"% Interface is not unnumbered"),
+        # "ip address dhcp" and "ip address ipcp" on an interface that cannot
+        # use them, and "no ip address dhcp" without it (IX2215 10.11.17)
+        re.compile(rb"% No dynamic address assign via \S+ for this interface"),
+        re.compile(rb"% DHCP client is not enabled on this interface"),
         re.compile(rb"% Another OSPF process is already running."),
         re.compile(rb"% This network is already registered."),
         re.compile(rb"% This range is already registered."),

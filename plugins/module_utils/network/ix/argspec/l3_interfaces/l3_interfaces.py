@@ -40,9 +40,16 @@ class L3InterfacesArgs:
                     "options": {
                         "address": {"type": "str"},
                         "dhcp": {
-                            "options": {"enable": {"type": "bool"}},
+                            "options": {
+                                "distance": {"type": "int"},
+                                "enable": {"type": "bool"},
+                                "metric": {"type": "int"},
+                                "receive_default": {"type": "bool"},
+                            },
                             "type": "dict",
                         },
+                        "ipcp": {"type": "bool"},
+                        "map_e": {"type": "bool"},
                         "mtu": {"type": "int"},
                         "secondary": {"type": "bool"},
                         "source_interface": {
@@ -51,6 +58,10 @@ class L3InterfacesArgs:
                                 "name": {"type": "str"},
                                 "set": {"type": "bool"},
                             },
+                        },
+                        "v6pv": {
+                            "type": "dict",
+                            "options": {"lan": {"type": "str", "required": True}},
                         },
                     },
                 },

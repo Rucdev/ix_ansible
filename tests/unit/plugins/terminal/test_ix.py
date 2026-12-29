@@ -105,6 +105,21 @@ REJECTED = {
         b"no area 0\r\n% Backbone area cannot be deleted, remove virtual-link first.\r\n"
         b"IX2(config-ospfv2-91)# "
     ),
+    # forms of "ip address" on an interface that cannot use them, and the
+    # removal of a DHCP client that is not there (IX2215 10.11.17)
+    "ip_address_dhcp_on_ppp": (
+        b"ip address dhcp\r\n% No dynamic address assign via DHCP for this interface\r\n"
+        b"IX2(config-BRI0.0)# "
+    ),
+    "ip_address_ipcp_on_ethernet": (
+        b"ip address ipcp\r\n% No dynamic address assign via IPCP for this interface\r\n"
+        b"IX2(config-GigaEthernet2.0)# "
+    ),
+    "no_ip_address_dhcp_without_it": (
+        b"no ip address dhcp receive-default distance 10 metric 5\r\n"
+        b"% DHCP client is not enabled on this interface\r\n"
+        b"IX2(config-GigaEthernet2.0)# "
+    ),
     "invalid_command": (
         b"show nonexistent\r\n% nonexistent  -- Invalid command.\r\nIX2(config)# "
     ),

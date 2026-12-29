@@ -27,8 +27,8 @@ RUNNING_CONFIG = dedent("""\
 STATES = ("rendered", "merged", "replaced", "overridden", "deleted")
 
 # "ip address" without an address (CRM 10.11 p159) and "ipv6 address autoconfig"
-# (p210), next to address lines. IX2215 10.11.18 showed the ipcp, dhcp and
-# autoconfig lines like this; the v6pv and map-e lines are written from the CRM.
+# (p210), next to address lines. IX2215 showed the lines like this (10.11.18, and
+# 10.11.17 for v6pv and map-e, which it takes only on Tunnel interfaces).
 ADDRESS_FORMS_CONFIG = dedent("""\
     interface BRI0.0
       encapsulation ppp
@@ -41,7 +41,6 @@ ADDRESS_FORMS_CONFIG = dedent("""\
       ip address dhcp
     !
     interface GigaEthernet2.0
-      ip address v6pv lan GigaEthernet1.0
       ipv6 address autoconfig
     !
     interface Loopback1.0
@@ -52,6 +51,10 @@ ADDRESS_FORMS_CONFIG = dedent("""\
     !
     interface Tunnel0.0
       ip address map-e
+    !
+    interface Tunnel1.0
+      ip address v6pv lan GigaEthernet1.0
+      ip address 192.0.2.5/30 secondary
     !
     """)
 
@@ -786,9 +789,21 @@ class TestIxL3InterfacesModule(TestIxModule):
         set_module_args({"running_config": ADDRESS_FORMS_CONFIG, "state": "parsed"})
         result = self.execute_module(changed=False)
         assert result["parsed"] == [
-            {"name": "BRI0.0"},
-            {"name": "GigaEthernet1.0"},
-            {"name": "GigaEthernet1.1"},
+            {"name": "BRI0.0", "ipv4": [{"ipcp": True}]},
+            {
+                "name": "GigaEthernet1.0",
+                "ipv4": [
+                    {
+                        "dhcp": {
+                            "enable": True,
+                            "receive_default": True,
+                            "metric": 5,
+                            "distance": 10,
+                        },
+                    },
+                ],
+            },
+            {"name": "GigaEthernet1.1", "ipv4": [{"dhcp": {"enable": True}}]},
             {"name": "GigaEthernet2.0", "ipv6": [{"autoconfig": {"enable": True}}]},
             {
                 "name": "Loopback1.0",
@@ -801,7 +816,14 @@ class TestIxL3InterfacesModule(TestIxModule):
                     {"address": "2001:db8:1::1/64", "anycast": True},
                 ],
             },
-            {"name": "Tunnel0.0"},
+            {"name": "Tunnel0.0", "ipv4": [{"map_e": True}]},
+            {
+                "name": "Tunnel1.0",
+                "ipv4": [
+                    {"v6pv": {"lan": "GigaEthernet1.0"}},
+                    {"address": "192.0.2.5/30", "secondary": True},
+                ],
+            },
         ]
 
     def test_ix_l3_interfaces_other_interface_with_address_forms(self) -> None:
@@ -820,6 +842,17 @@ class TestIxL3InterfacesModule(TestIxModule):
             },
         ]
         removed = [
+            "interface BRI0.0",
+            "no ip address ipcp",
+            "interface GigaEthernet1.0",
+            "no ip address dhcp",
+            "interface GigaEthernet1.1",
+            "no ip address dhcp",
+            "interface Tunnel0.0",
+            "no ip address map-e",
+            "interface Tunnel1.0",
+            "no ip address 192.0.2.5/30 secondary",
+            "no ip address v6pv lan GigaEthernet1.0",
             "interface GigaEthernet2.0",
             "no ipv6 address autoconfig",
             "interface Loopback1.0",
@@ -1199,7 +1232,10 @@ class TestIxL3InterfacesModule(TestIxModule):
                     },
                 )
                 result = self.execute_module(failed=True)
-                keys = {"ipv4": "address or source_interface", "ipv6": "address"}[afi]
+                keys = {
+                    "ipv4": "address, dhcp, ipcp, map_e, source_interface or v6pv",
+                    "ipv6": "address",
+                }[afi]
                 assert result["msg"] == (
                     f"an {afi} entry of GigaEthernet1.0 has no value,"
                     f" set {keys} or remove the entry"
@@ -1554,7 +1590,7 @@ class TestIxL3InterfacesModule(TestIxModule):
                 [{"source_interface": {"name": "Loopback0.0", "set": True}}],
                 "both name and set",
             ),
-            ([{"source_interface": {}}], "set address or source_interface"),
+            ([{"source_interface": {}}], "has no value, set address,"),
         ]
         for ipv4, message in cases:
             for state in STATES:
@@ -1562,3 +1598,249 @@ class TestIxL3InterfacesModule(TestIxModule):
                     self._set_unnumbered([{"name": "BRI0.0", "ipv4": ipv4}], state)
                     result = self.execute_module(failed=True)
                     assert message in result["msg"]
+
+    # As IX2215 10.11.17 shows the lines. IX keeps the secondary addresses next
+    # to a form that takes the place of the primary address.
+    DYNAMIC_CONFIG = dedent("""\
+        interface BRI0.0
+          ip unnumbered Loopback0.0
+        !
+        interface GigaEthernet1.0
+          ip address 192.0.2.1/24
+          ip address 198.51.100.1/24 secondary
+        !
+        interface GigaEthernet2.0
+          ip address dhcp receive-default distance 10 metric 5
+          ip address 203.0.113.1/24 secondary
+        !
+        interface Tunnel0.0
+          ip address v6pv lan GigaEthernet1.0
+        !
+        """)
+
+    DHCP: ClassVar[dict] = {
+        "enable": True,
+        "receive_default": True,
+        "metric": 5,
+        "distance": 10,
+    }
+
+    def _run_dynamic(self, state: str, name: str, ipv4: list, lines: list) -> None:
+        """Run the module on one interface of DYNAMIC_CONFIG and check the commands in order."""
+        self.execute_show_command.return_value = self.DYNAMIC_CONFIG
+        set_module_args({"config": [{"name": name, "ipv4": ipv4}], "state": state})
+        self.execute_module(
+            changed=bool(lines),
+            commands=[f"interface {name}", *lines] if lines else [],
+            sort=False,
+        )
+
+    def test_ix_l3_interfaces_dynamic_idempotent(self) -> None:
+        """The gathered config changes nothing (#131)."""
+        for config in (ADDRESS_FORMS_CONFIG, self.DYNAMIC_CONFIG):
+            self.execute_show_command.return_value = config
+            set_module_args({"state": "gathered"})
+            gathered = self.execute_module(changed=False)["gathered"]
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(config=config, state=state):
+                    set_module_args({"config": gathered, "state": state})
+                    self.execute_module(changed=False, commands=[])
+
+    def test_ix_l3_interfaces_dynamic_replaces_other_forms(self) -> None:
+        """A form replaces the primary, ip unnumbered or another form, with no "no" line (#131)."""
+        secondary = {"address": "198.51.100.1/24", "secondary": True}
+        dhcp = {"dhcp": {"enable": True}}
+        old = {"address": "192.0.2.1/24", "secondary": True}
+        for state in ("merged", "replaced"):
+            for name, ipv4, lines in (
+                ("BRI0.0", [{"ipcp": True}], ["ip address ipcp"]),
+                ("Tunnel0.0", [{"map_e": True}], ["ip address map-e"]),
+                (
+                    "Tunnel0.0",
+                    [{"v6pv": {"lan": "GigaEthernet2.0"}}],
+                    ["ip address v6pv lan GigaEthernet2.0"],
+                ),
+                ("GigaEthernet1.0", [secondary, dhcp], ["ip address dhcp"]),
+                # the old primary becomes a secondary, after dhcp replaced it
+                (
+                    "GigaEthernet1.0",
+                    [secondary, old, dhcp],
+                    ["ip address dhcp", "ip address 192.0.2.1/24 secondary"],
+                ),
+                (
+                    "Tunnel0.0",
+                    [{"source_interface": {"set": True}}],
+                    ["ip unnumbered"],
+                ),
+                (
+                    "Tunnel0.0",
+                    [{"address": "192.0.2.9/30"}],
+                    ["ip address 192.0.2.9/30"],
+                ),
+                # the secondary of the device becomes the primary
+                (
+                    "GigaEthernet2.0",
+                    [{"address": "203.0.113.1/24", "secondary": False}],
+                    ["ip address 203.0.113.1/24"],
+                ),
+            ):
+                with self.subTest(state=state, name=name, ipv4=ipv4):
+                    self._run_dynamic(state, name, ipv4, lines)
+
+    def test_ix_l3_interfaces_dynamic_secondaries(self) -> None:
+        """Merged keeps the secondaries next to dhcp, and replaced removes them first (#131)."""
+        dhcp = [{"dhcp": {"enable": True}}]
+        self._run_dynamic("merged", "GigaEthernet1.0", dhcp, ["ip address dhcp"])
+        self._run_dynamic(
+            "replaced",
+            "GigaEthernet1.0",
+            dhcp,
+            ["no ip address 198.51.100.1/24 secondary", "ip address dhcp"],
+        )
+        self._run_dynamic(
+            "merged",
+            "GigaEthernet2.0",
+            [{"address": "203.0.113.9/24", "secondary": True}],
+            ["ip address 203.0.113.9/24 secondary"],
+        )
+
+    def test_ix_l3_interfaces_dhcp_options(self) -> None:
+        """Merged keeps the options of dhcp left out; the defaults count as left out (#131)."""
+        kept = {"address": "203.0.113.1/24", "secondary": True}
+        for state, dhcp, lines in (
+            ("merged", {"enable": True}, []),
+            ("merged", {"receive_default": True, "metric": 1, "distance": 0}, []),
+            (
+                "merged",
+                {"metric": 7},
+                ["ip address dhcp receive-default metric 7 distance 10"],
+            ),
+            ("merged", {"receive_default": False}, ["ip address dhcp"]),
+            ("replaced", self.DHCP, []),
+            ("replaced", {"enable": True}, ["ip address dhcp"]),
+            (
+                "replaced",
+                {"receive_default": True, "metric": 1, "distance": 0},
+                ["ip address dhcp receive-default"],
+            ),
+        ):
+            with self.subTest(state=state, dhcp=dhcp):
+                self._run_dynamic(
+                    state,
+                    "GigaEthernet2.0",
+                    [{"dhcp": dhcp}, kept],
+                    lines,
+                )
+
+    def test_ix_l3_interfaces_dynamic_turned_off(self) -> None:
+        """A form that is turned off is removed, also in merged, and other forms stay (#131)."""
+        off = {"dhcp": {"enable": False}}
+        kept = {"address": "203.0.113.1/24", "secondary": True}
+        self._run_dynamic("merged", "GigaEthernet2.0", [off], ["no ip address dhcp"])
+        for ipv4 in ([off], [{"ipcp": False}, {"map_e": False}]):
+            self._run_dynamic("merged", "Tunnel0.0", ipv4, [])
+        address = {"address": "192.0.2.1/24"}
+        self._run_dynamic("merged", "GigaEthernet1.0", [{**address, **off}], [])
+        # IX replaces dhcp with the new primary, so it is not removed
+        self._run_dynamic(
+            "merged",
+            "GigaEthernet2.0",
+            [{**address, **off}, kept],
+            ["ip address 192.0.2.1/24"],
+        )
+
+    def test_ix_l3_interfaces_dynamic_deleted(self) -> None:
+        """Deleted removes the secondaries before dhcp, which takes them with it (#131)."""
+        self._run_dynamic(
+            "deleted",
+            "GigaEthernet2.0",
+            [],
+            ["no ip address 203.0.113.1/24 secondary", "no ip address dhcp"],
+        )
+
+    def test_ix_l3_interfaces_dynamic_rendered(self) -> None:
+        """Rendered gives the line of each form (#131)."""
+        for entry, line in (
+            ({"dhcp": {"enable": True}}, "ip address dhcp"),
+            (
+                {"dhcp": self.DHCP},
+                "ip address dhcp receive-default metric 5 distance 10",
+            ),
+            ({"ipcp": True}, "ip address ipcp"),
+            ({"map_e": True}, "ip address map-e"),
+            (
+                {"v6pv": {"lan": "GigaEthernet1.0"}},
+                "ip address v6pv lan GigaEthernet1.0",
+            ),
+        ):
+            with self.subTest(entry=entry):
+                set_module_args(
+                    {
+                        "config": [
+                            {"name": "Tunnel0.0", "ipv4": [{**entry, "mtu": 1400}]},
+                        ],
+                        "state": "rendered",
+                    },
+                )
+                assert self.execute_module(changed=False)["rendered"] == [
+                    "interface Tunnel0.0",
+                    line,
+                    "ip mtu 1400",
+                ]
+
+    def test_ix_l3_interfaces_dynamic_rejects(self) -> None:
+        """Entries that IX cannot hold together fail, and nothing is sent (#131)."""
+        dhcp = {"dhcp": {"enable": True}}
+        address = {"address": "192.0.2.1/24"}
+        lan = "gigaethernet1.0"
+        cases = (
+            ([address, dhcp], "has address and dhcp; IX holds only one"),
+            ([{**address, **dhcp}], "has address and dhcp; IX holds only one"),
+            ([{"ipcp": True}, dhcp], "has ipcp and dhcp; IX holds only one"),
+            ([dhcp, dhcp], "has dhcp and dhcp; IX holds only one"),
+            (
+                [{"source_interface": {"set": True}}, {"map_e": True}],
+                "has source_interface and map_e; IX holds only one",
+            ),
+            (
+                [{**address, "secondary": True, **dhcp}],
+                "dhcp of Tunnel0.0 cannot be given with secondary",
+            ),
+            (
+                [{"dhcp": {"enable": False, "receive_default": True}}],
+                "has enable: false with receive_default",
+            ),
+            ([{"v6pv": {"lan": lan}}], "write GigaEthernet1.0"),
+            ([{"v6pv": {"lan": "GigaEthernet1.0 "}}], "ends with a space"),
+        )
+        for (ipv4, message), state in product(cases, STATES):
+            with self.subTest(ipv4=ipv4, state=state):
+                set_module_args(
+                    {"config": [{"name": "Tunnel0.0", "ipv4": ipv4}], "state": state},
+                )
+                result = self.execute_module(failed=True)
+                assert message in result["msg"]
+
+    def test_ix_l3_interfaces_dhcp_as_address_and_metric_alone(self) -> None:
+        """An address of "dhcp", and metric without receive_default, fail (#131)."""
+        cases = (
+            ({"address": "dhcp"}, "got invalid format dhcp"),
+            ({"dhcp": {"metric": 5}}, "has metric without receive_default"),
+            (
+                {"dhcp": {"receive_default": False, "distance": 5}},
+                "has distance without receive_default",
+            ),
+        )
+        for (entry, message), state in product(
+            cases,
+            ("rendered", "merged", "replaced", "overridden"),
+        ):
+            with self.subTest(entry=entry, state=state):
+                set_module_args(
+                    {
+                        "config": [{"name": "GigaEthernet3.0", "ipv4": [entry]}],
+                        "state": state,
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert message in result["msg"]
