@@ -12,6 +12,8 @@ created.
 
 from __future__ import annotations
 
+import re
+
 from typing import TYPE_CHECKING
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.rm_base.resource_module import (
@@ -36,6 +38,19 @@ from ansible_collections.rucdev.ix.plugins.module_utils.network.ix.utils.utils i
 # What an entry of each address family needs, named in the message about an
 # entry without a value
 ENTRY_KEYS = {"ipv4": "address or source_interface", "ipv6": "address"}
+
+# The options of an entry that IX has once for the interface, with their
+# commands. Any entry can give them.
+INTERFACE_OPTIONS = {
+    "ipv4": {"mtu": "ip mtu", "tcp_adjust_mss": "ip tcp adjust-mss"},
+    "ipv6": {"tcp_adjust_mss": "ipv6 tcp adjust-mss"},
+}
+
+# The MSS that "ip tcp adjust-mss" and "ipv6 tcp adjust-mss" take (10.11
+# Command Reference, p165 and p224)
+TCP_MSS_MIN = 64
+TCP_MSS_MAX = {"ipv4": 65495, "ipv6": 65475}
+TCP_MSS_RE = re.compile(r"[1-9][0-9]*")
 
 if TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
@@ -80,10 +95,11 @@ class L3Interfaces(ResourceModule):
         self.validate_entries(wantd)
         self.validate_autoconfig(wantd)
         self.validate_anycast_eui(wantd)
-        self.validate_mtu(wantd)
+        self.validate_interface_options(wantd)
+        self.validate_tcp_adjust_mss(wantd)
         self.validate_primaries(wantd)
         for each in wantd, haved:
-            self._take_mtu(each)
+            self._take_interface_options(each)
             self.list_to_dict(each)
         if self.state == "merged":
             self._warn_secondary_to_primary(wantd, haved)
@@ -125,9 +141,13 @@ class L3Interfaces(ResourceModule):
         begin = len(self.commands)
         self._compare_lists(want=want, have=have)
         self.compare(
-            parsers=["ipv4.mtu"],
-            want={"ipv4": {"mtu": want.pop("mtu", None)}},
-            have={"ipv4": {"mtu": have.pop("mtu", None)}},
+            parsers=[
+                f"{afi}.{option}"
+                for afi, options in INTERFACE_OPTIONS.items()
+                for option in options
+            ],
+            want=want.pop("interface_options", {}),
+            have=have.pop("interface_options", {}),
         )
         if len(self.commands) != begin:
             self.commands.insert(
@@ -400,7 +420,8 @@ class L3Interfaces(ResourceModule):
 
         IX holds either "ip unnumbered" or the addresses, and replaces one with
         the other (verified on IX2215 10.11.18), so giving both would never
-        be idempotent. The entry of ip unnumbered holds nothing else but mtu,
+        be idempotent. The entry of ip unnumbered holds nothing else but
+        the options in INTERFACE_OPTIONS,
         and names one form of it: with an interface, or without one.
         """
         unnumbered = [e for e in entries if "source_interface" in e]
@@ -415,9 +436,12 @@ class L3Interfaces(ResourceModule):
                 msg=f"ipv4 source_interface of {name} cannot be given with an ipv4 address; "
                 "IX replaces the addresses with ip unnumbered",
             )
-        # mtu is for the interface, whichever entry gives it (see _take_mtu)
+        # these are for the interface, whichever entry gives them (see
+        # _take_interface_options)
         others = sorted(
-            k for k in unnumbered[0] if k not in {"source_interface", "mtu"}
+            k
+            for k in unnumbered[0]
+            if k != "source_interface" and k not in INTERFACE_OPTIONS["ipv4"]
         )
         if others:
             self._module.fail_json(
@@ -490,38 +514,70 @@ class L3Interfaces(ResourceModule):
                         "set only one of them",
                     )
 
-    def validate_mtu(self, wantd: dict) -> None:
-        """Fail the module if the ipv4 entries of an interface give different mtu values.
+    def validate_interface_options(self, wantd: dict) -> None:
+        """Fail the module if the entries of an interface give an option different values.
 
-        IX has one "ip mtu" for an interface, so it cannot take both.
+        IX has one line for an interface of each option in INTERFACE_OPTIONS,
+        so it cannot take both.
         """
         for name, want in wantd.items():
-            values = sorted({e["mtu"] for e in want.get("ipv4", []) if "mtu" in e})
-            if len(values) > 1:
-                self._module.fail_json(
-                    msg=f"ipv4 mtu of {name} is given with different values "
-                    f"({', '.join(map(str, values))}); IX has one ip mtu for an interface",
-                )
+            for afi, options in INTERFACE_OPTIONS.items():
+                for option, command in options.items():
+                    values = sorted(
+                        {e[option] for e in want.get(afi, []) if option in e},
+                    )
+                    if len(values) > 1:
+                        self._module.fail_json(
+                            msg=f"{afi} {option} of {name} is given with different values "
+                            f"({', '.join(map(str, values))}); IX has one {command} for an interface",
+                        )
+
+    def validate_tcp_adjust_mss(self, wantd: dict) -> None:
+        """Fail the module unless tcp_adjust_mss in wantd is auto or an MSS in range.
+
+        IX takes "0100" but shows it as "100", so a number with leading zeros
+        would never match the running-config. The range is not the same for
+        IPv4 and IPv6.
+        """
+        for name, want in wantd.items():
+            for afi, highest in TCP_MSS_MAX.items():
+                for entry in want.get(afi, []):
+                    value = entry.get("tcp_adjust_mss")
+                    if value is None or value == "auto":
+                        continue
+                    if (
+                        not TCP_MSS_RE.fullmatch(value)
+                        or not TCP_MSS_MIN <= int(value) <= highest
+                    ):
+                        self._module.fail_json(
+                            msg=f"{afi} tcp_adjust_mss of {name} is {value}; set auto or "
+                            f"a number from {TCP_MSS_MIN} to {highest}",
+                        )
 
     @staticmethod
-    def _take_mtu(param: dict) -> None:
-        """Move the mtu of the ipv4 entries of each interface out of the entries.
+    def _take_interface_options(param: dict) -> None:
+        """Move the options in INTERFACE_OPTIONS out of the entries of each interface.
 
-        IX has one "ip mtu" for an interface, whichever entry gives it, so it
-        is compared on its own and not as an address. An entry left empty is
-        dropped.
+        IX has one line of each for an interface, whichever entry gives it, so
+        they are compared on their own and not as an address. An entry left
+        empty is dropped.
         """
         for val in param.values():
-            if "ipv4" not in val:
-                continue
-            entries = []
-            for each in val["ipv4"]:
-                if "mtu" in each:
-                    val["mtu"] = each["mtu"]
-                entry = {k: v for k, v in each.items() if k != "mtu"}
-                if entry:
-                    entries.append(entry)
-            val["ipv4"] = entries
+            taken = {}
+            for afi, options in INTERFACE_OPTIONS.items():
+                if afi not in val:
+                    continue
+                entries = []
+                for each in val[afi]:
+                    for option in options:
+                        if option in each:
+                            taken.setdefault(afi, {})[option] = each[option]
+                    entry = {k: v for k, v in each.items() if k not in options}
+                    if entry:
+                        entries.append(entry)
+                val[afi] = entries
+            if taken:
+                val["interface_options"] = taken
 
     def validate_primaries(self, wantd: dict) -> None:
         """Fail the module if an interface in wantd has more than one IPv4 primary.

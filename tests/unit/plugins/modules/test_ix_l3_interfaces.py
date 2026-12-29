@@ -1562,3 +1562,201 @@ class TestIxL3InterfacesModule(TestIxModule):
                     self._set_unnumbered([{"name": "BRI0.0", "ipv4": ipv4}], state)
                     result = self.execute_module(failed=True)
                     assert message in result["msg"]
+
+    # The lines are in the form and the order IX2215 10.11.17 shows them.
+    MSS_CONFIG = dedent("""\
+        interface GigaEthernet1.0
+          ip address 192.0.2.1/24
+          ip mtu 1400
+          ip tcp adjust-mss auto
+          ipv6 address 2001:db8::1/64
+          ipv6 tcp adjust-mss 1380
+        !
+        interface GigaEthernet2.0
+          no ip address
+          ip tcp adjust-mss 1400
+        !
+        """)
+
+    MSS_FACTS: ClassVar[list] = [
+        {
+            "name": "GigaEthernet1.0",
+            "ipv4": [
+                {"address": "192.0.2.1/24"},
+                {"mtu": 1400},
+                {"tcp_adjust_mss": "auto"},
+            ],
+            "ipv6": [{"address": "2001:db8::1/64"}, {"tcp_adjust_mss": "1380"}],
+        },
+        {"name": "GigaEthernet2.0", "ipv4": [{"tcp_adjust_mss": "1400"}]},
+    ]
+
+    def _run_mss(self, config: list, state: str, commands: list) -> None:
+        """Run the module against MSS_CONFIG and check the commands in order."""
+        self.execute_show_command.return_value = self.MSS_CONFIG
+        set_module_args({"config": config, "state": state})
+        self.execute_module(changed=bool(commands), commands=commands, sort=False)
+
+    def test_ix_l3_interfaces_mss_parsed(self) -> None:
+        """Parsed reads the MSS of IPv4 and IPv6, a number or auto (#88)."""
+        set_module_args({"running_config": self.MSS_CONFIG, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == self.MSS_FACTS
+
+    def test_ix_l3_interfaces_mss_idempotent(self) -> None:
+        """The gathered config, or the MSS as an int in an address entry, changes nothing (#88)."""
+        self.execute_show_command.return_value = self.MSS_CONFIG
+        set_module_args({"state": "gathered"})
+        gathered = self.execute_module(changed=False)["gathered"]
+        assert gathered == self.MSS_FACTS
+        in_address_entry = [
+            {
+                "name": "GigaEthernet1.0",
+                "ipv4": [
+                    {"address": "192.0.2.1/24", "mtu": 1400, "tcp_adjust_mss": "auto"},
+                ],
+                "ipv6": [{"address": "2001:db8::1/64", "tcp_adjust_mss": 1380}],
+            },
+            {"name": "GigaEthernet2.0", "ipv4": [{"tcp_adjust_mss": 1400}]},
+        ]
+        for config in (gathered, in_address_entry):
+            for state in ("merged", "replaced", "overridden"):
+                with self.subTest(config=config, state=state):
+                    self._run_mss(config, state, [])
+
+    def test_ix_l3_interfaces_mss_changed(self) -> None:
+        """The MSS is set, changed without a "no" first, or removed (#88)."""
+        ge1 = {
+            "name": "GigaEthernet1.0",
+            "ipv4": [{"address": "192.0.2.1/24", "mtu": 1400}],
+            "ipv6": [{"address": "2001:db8::1/64"}],
+        }
+        cases = (
+            (
+                "merged",
+                [
+                    {
+                        "name": "GigaEthernet1.0",
+                        "ipv4": [{"tcp_adjust_mss": 64}],
+                        "ipv6": [{"tcp_adjust_mss": "auto"}],
+                    },
+                ],
+                [
+                    "interface GigaEthernet1.0",
+                    "ip tcp adjust-mss 64",
+                    "ipv6 tcp adjust-mss auto",
+                ],
+            ),
+            # merged removes nothing: the MSS left out keeps the device value
+            ("merged", [ge1], []),
+            (
+                "replaced",
+                [ge1],
+                [
+                    "interface GigaEthernet1.0",
+                    "no ip tcp adjust-mss auto",
+                    "no ipv6 tcp adjust-mss 1380",
+                ],
+            ),
+            (
+                "overridden",
+                [
+                    {
+                        **ge1,
+                        "ipv4": [*ge1["ipv4"], {"tcp_adjust_mss": 65495}],
+                        "ipv6": [*ge1["ipv6"], {"tcp_adjust_mss": 65475}],
+                    },
+                ],
+                [
+                    "interface GigaEthernet2.0",
+                    "no ip tcp adjust-mss 1400",
+                    "interface GigaEthernet1.0",
+                    "ip tcp adjust-mss 65495",
+                    "ipv6 tcp adjust-mss 65475",
+                ],
+            ),
+            (
+                "deleted",
+                [{"name": "GigaEthernet1.0"}],
+                [
+                    "interface GigaEthernet1.0",
+                    "no ip address 192.0.2.1/24",
+                    "no ipv6 address 2001:db8::1/64",
+                    "no ip mtu 1400",
+                    "no ip tcp adjust-mss auto",
+                    "no ipv6 tcp adjust-mss 1380",
+                ],
+            ),
+        )
+        for state, config, commands in cases:
+            with self.subTest(state=state, config=config):
+                self._run_mss(config, state, commands)
+
+    def test_ix_l3_interfaces_mss_rendered_with_unnumbered(self) -> None:
+        """Rendered gives the MSS, also from the entry of source_interface (#88)."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "Tunnel0.0",
+                        "ipv4": [
+                            {"source_interface": {"set": True}, "tcp_adjust_mss": 1300},
+                        ],
+                    },
+                ],
+                "state": "rendered",
+            },
+        )
+        assert self.execute_module(changed=False)["rendered"] == [
+            "interface Tunnel0.0",
+            "ip unnumbered",
+            "ip tcp adjust-mss 1300",
+        ]
+
+    def test_ix_l3_interfaces_mss_rejects(self) -> None:
+        """An MSS that IX does not take or rewrites fails; the range depends on the family (#88)."""
+        highest = {"ipv4": 65495, "ipv6": 65475}
+        for state, afi in product(STATES, highest):
+            for value in ("63", str(highest[afi] + 1), "0100", "Auto", "-1", "1e3"):
+                with self.subTest(state=state, afi=afi, value=value):
+                    set_module_args(
+                        {
+                            "config": [
+                                {
+                                    "name": "GigaEthernet1.0",
+                                    afi: [{"tcp_adjust_mss": value}],
+                                },
+                            ],
+                            "state": state,
+                        },
+                    )
+                    result = self.execute_module(failed=True)
+                    assert result["msg"] == (
+                        f"{afi} tcp_adjust_mss of GigaEthernet1.0 is {value}; "
+                        f"set auto or a number from 64 to {highest[afi]}"
+                    )
+
+    def test_ix_l3_interfaces_mss_different_values(self) -> None:
+        """Entries of an interface with different MSS values fail (#88)."""
+        for afi, command in (("ipv4", "ip"), ("ipv6", "ipv6")):
+            with self.subTest(afi=afi):
+                set_module_args(
+                    {
+                        "config": [
+                            {
+                                "name": "GigaEthernet1.0",
+                                afi: [
+                                    {"tcp_adjust_mss": "auto"},
+                                    {"tcp_adjust_mss": 1300},
+                                ],
+                            },
+                        ],
+                        "state": "merged",
+                    },
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    f"{afi} tcp_adjust_mss of GigaEthernet1.0 is given with different "
+                    f"values (1300, auto); IX has one {command} tcp adjust-mss for an "
+                    "interface"
+                )

@@ -52,6 +52,7 @@ class L3InterfacesArgs:
                                 "set": {"type": "bool"},
                             },
                         },
+                        "tcp_adjust_mss": {"type": "str"},
                     },
                 },
                 "ipv6": {
@@ -68,6 +69,7 @@ class L3InterfacesArgs:
                             "type": "dict",
                         },
                         "eui": {"type": "bool"},
+                        "tcp_adjust_mss": {"type": "str"},
                     },
                 },
                 "name": {"required": True, "type": "str"},
