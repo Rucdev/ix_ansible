@@ -34,6 +34,7 @@ class InterfacesArgs:
             "type": "list",
             "elements": "dict",
             "options": {
+                "bandwidth": {"type": "int"},
                 "description": {"type": "str"},
                 "enabled": {"default": True, "type": "bool"},
                 "name": {"required": True, "type": "str"},

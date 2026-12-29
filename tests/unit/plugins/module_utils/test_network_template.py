@@ -67,6 +67,7 @@ CONFIGS = {
         """,
     "ix_interfaces": """\
         interface GigaEthernet1.0
+          bandwidth 100000
           description lan
           ip mtu 1400
           no shutdown

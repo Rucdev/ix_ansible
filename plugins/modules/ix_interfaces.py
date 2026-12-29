@@ -42,6 +42,7 @@ author:
   - Yushi Takeda (@Rucdev)
 notes:
   - Tested against NEC IX 2105 version 10.2.39
+  - Tested against NEC IX 2215 version 10.11.17 (I(bandwidth)).
   - Write I(name) as the running-config shows it, such as C(GigaEthernet1.0).
     The module fails when the type in the name is written in another case, such
     as C(gigaethernet1.0).
@@ -71,6 +72,17 @@ options:
           ones, without an error but stores them garbled, so the running-config
           would never match it. The module fails for such a description.
         type: str
+      bandwidth:
+        description:
+        - Bandwidth of the interface (C(bandwidth)) in kbps, from 1 to 10000000. IX
+          uses it for the MIB and for calculations such as the OSPF cost, and does
+          not limit the traffic to it.
+        - IX restarts the interface when this value changes, which interrupts its
+          traffic. The module warns when it changes the value, also in check mode.
+          Take care with the interface that you reach the device through.
+        - I(state=replaced), I(state=overridden) and I(state=deleted) remove a
+          C(bandwidth) that is not given (C(no bandwidth)).
+        type: int
       enabled:
         description:
         - Administrative state of the interface.
@@ -148,6 +160,25 @@ EXAMPLES = """
 # - description Configured by Ansible
 # - no shutdown
 
+# Using merged to change the bandwidth
+
+# Before state:
+# -------------
+# interface GigaEthernet2.0
+#   no ip address
+#   no shutdown
+
+- name: Set the bandwidth that IX uses for the MIB and cost calculations
+  rucdev.ix.ix_interfaces:
+    config:
+      - name: GigaEthernet2.0
+        bandwidth: 100000
+    state: merged
+
+# Commands sent (IX restarts the interface, and the module warns about it):
+# - interface GigaEthernet2.0
+# - bandwidth 100000
+
 # Using replaced
 
 # Before state:
@@ -218,7 +249,7 @@ EXAMPLES = """
 
 # Using deleted
 
-# deleted removes the description and shuts the interface down.
+# deleted removes the description and the bandwidth, and shuts the interface down.
 
 # Before state:
 # -------------
