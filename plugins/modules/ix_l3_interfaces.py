@@ -40,6 +40,7 @@ author:
   - Yushi Takeda(@Rucdev)
 notes:
   - Tested against NEC IX version 10.2.39 on IX 2105.
+  - Tested against NEC IX version 10.11.18 on IX 2215 (source_interface).
   - Write I(name) as the running-config shows it, such as C(GigaEthernet1.0).
     The module fails when the type in the name is written in another case, such
     as C(gigaethernet1.0).
@@ -82,6 +83,30 @@ options:
                 module fails when more than one address has this left out or
                 set to C(false).
             type: bool
+          source_interface:
+            description:
+              - Configure C(ip unnumbered), which uses the IPv4 address of another interface.
+              - IX holds either C(ip unnumbered) or the addresses, and replaces one with the other.
+                It cannot be given with I(address) on the same interface, nor with options other than I(mtu)
+                in the same entry.
+              - Give I(name), or I(set) for the form without an interface. With I(merged), the given form
+                replaces the configured one.
+              - IX accepts it only on point-to-point interfaces, such as PPP and tunnel interfaces.
+            type: dict
+            suboptions:
+              name:
+                description:
+                  - The interface whose IPv4 address is used, such as Loopback0.0.
+                  - Write it as IX shows it. IX changes the case of the interface type, such as
+                    loopback0.0 to Loopback0.0, and removes spaces at the ends, so a name written
+                    otherwise fails the module.
+                type: str
+              set:
+                description:
+                  - Configure C(ip unnumbered) without an interface. It cannot be given with I(name).
+                  - IX rejects the form without an interface on an interface with C(ip vrf forwarding).
+                  - C(false) fails the module; remove the entry instead.
+                type: bool
           mtu:
             description:
               - MTU of IPv4 on the interface (C(ip mtu)), in octets.
@@ -214,6 +239,25 @@ EXAMPLES = """
 # - ip address 192.0.2.1/24
 # - ip address 198.51.100.1/24 secondary
 # - ipv6 address 2001:db8::1/64
+
+# Using merged to use the address of another interface
+
+# Before state:
+# -------------
+# (no ip address or ip unnumbered on BRI0.0)
+
+- name: Use the IPv4 address of Loopback0.0 on a PPP interface
+  rucdev.ix.ix_l3_interfaces:
+    config:
+      - name: BRI0.0
+        ipv4:
+          - source_interface:
+              name: Loopback0.0
+    state: merged
+
+# Commands sent:
+# - interface BRI0.0
+# - ip unnumbered Loopback0.0
 
 # Using replaced
 

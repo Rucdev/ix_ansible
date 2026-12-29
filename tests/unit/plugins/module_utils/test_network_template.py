@@ -86,6 +86,12 @@ CONFIGS = {
         interface GigaEthernet2.0
           ipv6 address autoconfig receive-default
         !
+        interface BRI0.0
+          ip unnumbered Loopback0.0
+        !
+        interface Tunnel0.0
+          ip unnumbered
+        !
         """,
     "ix_ospf_interfaces": """\
         interface GigaEthernet1.0
