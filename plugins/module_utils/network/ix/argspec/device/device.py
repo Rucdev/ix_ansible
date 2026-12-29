@@ -67,6 +67,18 @@ class DeviceArgs:
                     "choices": ["10", "100", "1000", "2500", "5000", "10000", "auto"],
                     "type": "str",
                 },
+                "vlan_groups": {
+                    "type": "list",
+                    "elements": "dict",
+                    "options": {
+                        "group": {"required": True, "type": "int"},
+                        "ports": {
+                            "required": True,
+                            "type": "list",
+                            "elements": "int",
+                        },
+                    },
+                },
             },
         },
         "running_config": {"type": "str"},

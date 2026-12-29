@@ -92,19 +92,13 @@ class Device(ResourceModule):
         """Generate the commands to send based on want, have and the state."""
         self.validate_names()
         self.validate_keepalive()
+        self.validate_vlan_groups()
         wantd = {entry["name"]: entry for entry in self.want}
         haved = {entry["name"]: entry for entry in self.have}
 
         # if state is merged, merge want onto have and then compare
         if self.state == "merged":
-            merged = dict_merge(haved, wantd)
-            for k, want in wantd.items():
-                if "keepalive" in want:
-                    merged[k]["keepalive"] = self._merge_keepalive(
-                        haved.get(k, {}).get("keepalive"),
-                        want["keepalive"],
-                    )
-            wantd = merged
+            wantd = self._merge(haved, wantd)
 
         # rendered has no device to compare with, so it keeps the defaults
         if self.state != "rendered":
@@ -123,6 +117,32 @@ class Device(ResourceModule):
 
         for k, want in wantd.items():
             self._compare(want=want, have=haved.pop(k, {}))
+
+    def _merge(self, haved: dict, wantd: dict) -> dict:
+        """Return the devices of want merged onto those of have.
+
+        keepalive and vlan_groups are combined as IX does (see
+        _merge_keepalive and _merge_vlan_groups); dict_merge would combine
+        them field by field or list by list.
+        """
+        merged = dict_merge(
+            {k: self._without_vlan_groups(v) for k, v in haved.items()},
+            {k: self._without_vlan_groups(v) for k, v in wantd.items()},
+        )
+        for k, want in wantd.items():
+            if "keepalive" in want:
+                merged[k]["keepalive"] = self._merge_keepalive(
+                    haved.get(k, {}).get("keepalive"),
+                    want["keepalive"],
+                )
+        for k, entry in merged.items():
+            vlan_groups = self._merge_vlan_groups(
+                haved.get(k, {}).get("vlan_groups", []),
+                wantd.get(k, {}).get("vlan_groups", []),
+            )
+            if vlan_groups:
+                entry["vlan_groups"] = vlan_groups
+        return merged
 
     def validate_names(self) -> None:
         """Fail the module if a name in want is not written as IX shows it."""
@@ -143,6 +163,37 @@ class Device(ResourceModule):
                 self._module.fail_json(
                     msg=f"keepalive of {want['name']} cannot have down_notification_time and down_notification_count when enabled is false",
                 )
+
+    def validate_vlan_groups(self) -> None:
+        """Fail the module if the vlan groups of a device in want conflict.
+
+        A port belongs to one group on IX: entering it in another group moves
+        it there. So a port in two groups of want, or a group given twice,
+        cannot be configured as written. A group without ports does not
+        exist on IX either.
+        """
+        for want in self.want:
+            groups = set()
+            ports = {}
+            for entry in want.get("vlan_groups") or []:
+                group = entry["group"]
+                if group in groups:
+                    self._module.fail_json(
+                        msg=f"vlan_groups of {want['name']}: group {group} is given more than once",
+                    )
+                groups.add(group)
+                # want has no empty values, so "ports: []" leaves no key
+                if not entry.get("ports"):
+                    self._module.fail_json(
+                        msg=f"vlan_groups of {want['name']}: group {group} needs at least one port",
+                    )
+                for port in entry["ports"]:
+                    if port in ports and ports[port] != group:
+                        self._module.fail_json(
+                            msg=f"vlan_groups of {want['name']}: port {port} is given in "
+                            f"groups {ports[port]} and {group}; a port belongs to one group",
+                        )
+                    ports[port] = group
 
     def _validate_speed_duplex(self, want: dict) -> None:
         """Fail if the given speed or duplex makes speed 1000 and duplex half.
@@ -177,6 +228,37 @@ class Device(ResourceModule):
         if have_ka and have_ka.get("enabled") is not False:
             return have_ka
         return want_ka
+
+    @staticmethod
+    def _without_vlan_groups(entry: dict) -> dict:
+        """Return entry without vlan_groups, which merged combines separately."""
+        return {k: v for k, v in entry.items() if k != "vlan_groups"}
+
+    @staticmethod
+    def _vlan_groups_to_dict(vlan_groups: list) -> dict:
+        """Return the vlan groups as {group: sorted ports}, as IX shows them."""
+        return {
+            entry["group"]: sorted(set(entry["ports"])) for entry in vlan_groups or []
+        }
+
+    def _merge_vlan_groups(self, have_vg: list, want_vg: list) -> list:
+        """Return the vlan groups that merged leaves on the device.
+
+        The ports of want are added to their groups. Entering a port moves it
+        out of the group it was in, so it leaves that group of have; a group
+        of have that loses all of its ports no longer exists.
+        """
+        haved = self._vlan_groups_to_dict(have_vg)
+        wantd = self._vlan_groups_to_dict(want_vg)
+        moved = {port for ports in wantd.values() for port in ports}
+        merged = {}
+        for group, ports in haved.items():
+            kept = [port for port in ports if port not in moved]
+            if kept:
+                merged[group] = kept
+        for group, ports in wantd.items():
+            merged[group] = sorted(set(merged.get(group, [])) | set(ports))
+        return [{"group": group, "ports": merged[group]} for group in sorted(merged)]
 
     def _drop_defaults(self, want: dict) -> dict:
         """Return want without the values that equal the IX defaults.
@@ -214,6 +296,7 @@ class Device(ResourceModule):
         begin = len(self.commands)
         self.compare(parsers=self.parsers, want=want, have=have)
         self._compare_keepalive(want, have)
+        self._compare_vlan_groups(want, have)
 
         if len(self.commands) != begin:
             self.commands.insert(
@@ -242,6 +325,44 @@ class Device(ResourceModule):
                 self.commands.append(KEEPALIVE_DEFAULT)
         elif have_ka:
             self.commands.append(KEEPALIVE_DEFAULT)
+
+    def _compare_vlan_groups(self, want: dict, have: dict) -> None:
+        """Add the commands that turn the vlan groups of have into those of want.
+
+        On IX, "vlan-group N port P" adds P to group N (moving it out of any
+        other group), and "no vlan-group N port P" puts P back to the
+        ungrouped ports, that is the base device interface (GigaEthernet2.0).
+        So the additions are sent first, and a port that moves to another
+        group is not removed from its old group: removing it first would
+        bridge it into the base interface until it is added again.
+        A group of have that is not in want is removed as a whole with
+        "no vlan-group N", unless all of its ports moved, which leaves no
+        group to remove.
+        """
+        wgroups = self._vlan_groups_to_dict(want.get("vlan_groups"))
+        hgroups = self._vlan_groups_to_dict(have.get("vlan_groups"))
+        wanted = {port for ports in wgroups.values() for port in ports}
+
+        for group, ports in sorted(wgroups.items()):
+            missing = [port for port in ports if port not in hgroups.get(group, [])]
+            if missing:
+                self.addcmd({"group": group, "ports": missing}, "vlan_groups")
+
+        for group, ports in sorted(hgroups.items()):
+            kept = wgroups.get(group, [])
+            # the ports that stay in the group after the additions above
+            staying = [port for port in ports if port in kept or port not in wanted]
+            extra = [port for port in staying if port not in kept]
+            if not extra:
+                continue
+            if group in wgroups:
+                self.addcmd(
+                    {"group": group, "ports": extra},
+                    "vlan_groups",
+                    negate=True,
+                )
+            else:
+                self.addcmd({"group": group}, "vlan_groups", negate=True)
 
     def normalize_interface_names(self, param: dict) -> dict:
         """Return param unchanged; IX interface names need no normalization."""

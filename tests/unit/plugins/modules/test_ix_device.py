@@ -112,6 +112,22 @@ KEEPALIVE_DISABLED = [
     {"name": "GigaEthernet2", "keepalive": {"enabled": False}},
 ]
 
+# vlan-group as IX2215 (10.11.18) shows it: one line per group, with the
+# ports in ascending order whatever order they were entered in.
+VLAN_GROUP_CONFIG = dedent("""\
+    device GigaEthernet0
+    !
+    device GigaEthernet2
+      vlan-group 1 port 1 2
+      vlan-group 2 port 3
+    !
+    """)
+
+VLAN_GROUPS = [
+    {"group": 1, "ports": [1, 2]},
+    {"group": 2, "ports": [3]},
+]
+
 
 class TestIxDeviceModule(TestIxModule):
     """Unit tests of the ix_device module."""
@@ -941,3 +957,265 @@ class TestIxDeviceModule(TestIxModule):
                     "name: gigaethernet2 has the type gigaethernet, which IX shows as "
                     "GigaEthernet; write GigaEthernet2"
                 )
+
+    def _vlan_args(
+        self,
+        vlan_groups: list,
+        state: str,
+        name: str = "GigaEthernet2",
+    ) -> None:
+        """Set the module args of one device with the given vlan groups."""
+        self.get_data.return_value = VLAN_GROUP_CONFIG
+        set_module_args(
+            {"config": [{"name": name, "vlan_groups": vlan_groups}], "state": state},
+        )
+
+    def test_ix_device_vlan_groups_parsed(self) -> None:
+        """Parsed reads each vlan-group line into a group and its ports."""
+        set_module_args({"running_config": VLAN_GROUP_CONFIG, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == [
+            {"name": "GigaEthernet0"},
+            {"name": "GigaEthernet2", "vlan_groups": VLAN_GROUPS},
+        ]
+
+    def test_ix_device_vlan_groups_parsed_order(self) -> None:
+        """Parsed orders the groups by their number."""
+        cfg = dedent("""\
+            device GigaEthernet2
+              vlan-group 8 port 8
+              vlan-group 2 port 4 5 6
+            !
+            """)
+        set_module_args({"running_config": cfg, "state": "parsed"})
+        result = self.execute_module(changed=False)
+        assert result["parsed"] == [
+            {
+                "name": "GigaEthernet2",
+                "vlan_groups": [
+                    {"group": 2, "ports": [4, 5, 6]},
+                    {"group": 8, "ports": [8]},
+                ],
+            },
+        ]
+
+    def test_ix_device_vlan_groups_gathered(self) -> None:
+        """Gathered reads the vlan groups of the device."""
+        self.get_data.return_value = VLAN_GROUP_CONFIG
+        set_module_args({"state": "gathered"})
+        result = self.execute_module(changed=False)
+        assert result["gathered"][1] == {
+            "name": "GigaEthernet2",
+            "vlan_groups": VLAN_GROUPS,
+        }
+
+    def test_ix_device_vlan_groups_rendered(self) -> None:
+        """Rendered writes one vlan-group line per group, with the ports sorted."""
+        set_module_args(
+            {
+                "config": [
+                    {
+                        "name": "GigaEthernet2",
+                        "vlan_groups": [
+                            {"group": 2, "ports": [5, 4]},
+                            {"group": 1, "ports": [1]},
+                        ],
+                    },
+                ],
+                "state": "rendered",
+            },
+        )
+        result = self.execute_module(changed=False)
+        assert result["rendered"] == [
+            "device GigaEthernet2",
+            "vlan-group 1 port 1",
+            "vlan-group 2 port 4 5",
+        ]
+
+    def test_ix_device_vlan_groups_merged_new_group(self) -> None:
+        """Merged adds a new group and keeps the groups that are not given."""
+        self._vlan_args([{"group": 3, "ports": [4, 5]}], "merged")
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "vlan-group 3 port 4 5"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_merged_adds_ports(self) -> None:
+        """Merged sends only the ports that the group does not have yet.
+
+        "vlan-group N port P" adds P to the group on IX (verified on IX2215
+        10.11.18), so the ports already in it are not sent again.
+        """
+        self._vlan_args([{"group": 1, "ports": [1, 2, 4]}], "merged")
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "vlan-group 1 port 4"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_merged_moves_port(self) -> None:
+        """Merged moves a port with the addition alone.
+
+        Entering a port in another group moves it on IX (verified on IX2215
+        10.11.18), so it is not removed from its old group first, which would
+        bridge it into GigaEthernet2.0 in between.
+        """
+        self._vlan_args([{"group": 2, "ports": [1]}], "merged")
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "vlan-group 2 port 1"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_merged_idempotent(self) -> None:
+        """Merged with ports already in their groups changes nothing, in any order."""
+        for vlan_groups in (
+            VLAN_GROUPS,
+            [{"group": 1, "ports": [2, 1, 2]}],
+            [{"group": 2, "ports": [3]}],
+        ):
+            with self.subTest(vlan_groups=vlan_groups):
+                self._vlan_args(vlan_groups, "merged")
+                self.execute_module(changed=False, commands=[])
+
+    def test_ix_device_vlan_groups_replaced_removes_port(self) -> None:
+        """Replaced removes the ports that are not given from their group."""
+        self._vlan_args(
+            [{"group": 1, "ports": [1]}, {"group": 2, "ports": [3]}],
+            "replaced",
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "no vlan-group 1 port 2"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_replaced_removes_group(self) -> None:
+        """Replaced removes a group that is not given as a whole."""
+        self._vlan_args([{"group": 1, "ports": [1, 2]}], "replaced")
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "no vlan-group 2"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_replaced_moves_port(self) -> None:
+        """Replaced adds first and does not remove a port that moves to another group."""
+        self._vlan_args(
+            [{"group": 1, "ports": [1]}, {"group": 2, "ports": [2, 3]}],
+            "replaced",
+        )
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "vlan-group 2 port 2"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_replaced_all_ports_move(self) -> None:
+        """Replaced sends no removal for a group whose ports all move away.
+
+        IX drops a group when its last port leaves it, so there is nothing
+        left to remove.
+        """
+        self._vlan_args([{"group": 1, "ports": [1, 2, 3]}], "replaced")
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "vlan-group 1 port 3"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_replaced_without_vlan_groups(self) -> None:
+        """Replaced with a device that has no vlan_groups removes all of its groups."""
+        self.get_data.return_value = VLAN_GROUP_CONFIG
+        set_module_args({"config": [{"name": "GigaEthernet2"}], "state": "replaced"})
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "no vlan-group 1", "no vlan-group 2"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_replaced_idempotent(self) -> None:
+        """Replaced with the current vlan groups changes nothing."""
+        self._vlan_args(VLAN_GROUPS, "replaced")
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_device_vlan_groups_overridden(self) -> None:
+        """Overridden removes the groups of the devices that are not given."""
+        self.get_data.return_value = VLAN_GROUP_CONFIG
+        set_module_args(
+            {
+                "config": [{"name": "GigaEthernet0", "speed": "100"}],
+                "state": "overridden",
+            },
+        )
+        self.execute_module(
+            changed=True,
+            commands=[
+                "device GigaEthernet2",
+                "no vlan-group 1",
+                "no vlan-group 2",
+                "device GigaEthernet0",
+                "speed 100",
+            ],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_overridden_idempotent(self) -> None:
+        """Overridden with the gathered vlan groups changes nothing."""
+        self.get_data.return_value = VLAN_GROUP_CONFIG
+        set_module_args(
+            {
+                "config": [
+                    {"name": "GigaEthernet0"},
+                    {"name": "GigaEthernet2", "vlan_groups": VLAN_GROUPS},
+                ],
+                "state": "overridden",
+            },
+        )
+        self.execute_module(changed=False, commands=[])
+
+    def test_ix_device_vlan_groups_deleted(self) -> None:
+        """Deleted removes every group of the device."""
+        self.get_data.return_value = VLAN_GROUP_CONFIG
+        set_module_args({"config": [{"name": "GigaEthernet2"}], "state": "deleted"})
+        self.execute_module(
+            changed=True,
+            commands=["device GigaEthernet2", "no vlan-group 1", "no vlan-group 2"],
+            sort=False,
+        )
+
+    def test_ix_device_vlan_groups_port_in_two_groups_fails(self) -> None:
+        """A port given in two groups of one device is rejected; it would only end up in the last."""
+        for state in ("merged", "replaced", "overridden", "rendered"):
+            with self.subTest(state=state):
+                self._vlan_args(
+                    [{"group": 1, "ports": [1, 2]}, {"group": 2, "ports": [2]}],
+                    state,
+                )
+                result = self.execute_module(failed=True)
+                assert result["msg"] == (
+                    "vlan_groups of GigaEthernet2: port 2 is given in groups 1 and 2; "
+                    "a port belongs to one group"
+                )
+
+    def test_ix_device_vlan_groups_group_twice_fails(self) -> None:
+        """A group given twice in one device is rejected."""
+        self._vlan_args(
+            [{"group": 1, "ports": [1]}, {"group": 1, "ports": [2]}],
+            "merged",
+        )
+        result = self.execute_module(failed=True)
+        assert (
+            result["msg"]
+            == "vlan_groups of GigaEthernet2: group 1 is given more than once"
+        )
+
+    def test_ix_device_vlan_groups_without_ports_fails(self) -> None:
+        """A group without ports is rejected; such a group does not exist on IX."""
+        self._vlan_args([{"group": 1, "ports": []}], "replaced")
+        result = self.execute_module(failed=True)
+        assert (
+            result["msg"]
+            == "vlan_groups of GigaEthernet2: group 1 needs at least one port"
+        )

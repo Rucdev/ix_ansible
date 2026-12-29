@@ -334,6 +334,66 @@ Parameters
                         <div><code>1000</code> cannot be used with <em>duplex=half</em>; see <em>duplex</em>.</div>
                 </td>
             </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="3">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>vlan_groups</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">list</span>
+                         / <span style="color: purple">elements=dictionary</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>The port-based VLAN groups (<code>vlan-group</code>) of a device with switch ports, such as GigaEthernet2 of IX2215.</div>
+                        <div>Each group becomes the logical interfaces <code>&lt;name&gt;:&lt;group&gt;.&lt;subinterface&gt;</code>, for example <code>GigaEthernet2:1.0</code>. The ports that are in no group stay in the base interface, for example <code>GigaEthernet2.0</code>. Configure the logical interfaces with <span class='module'>rucdev.ix.ix_interfaces</span> and <span class='module'>rucdev.ix.ix_l3_interfaces</span>.</div>
+                        <div>A port belongs to one group. The module fails if a port is given in two groups of a device, or a group is given twice.</div>
+                        <div>With <em>state=merged</em>, giving a port that is in another group moves it to the given group, as IX does.</div>
+                        <div>Removing a port from its group puts it back to the base interface, so it is bridged with the other ports there. A port that moves to another group is not removed from its old group first, so it does not pass through the base interface.</div>
+                </td>
+            </tr>
+                                <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>group</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">integer</span>
+                         / <span style="color: red">required</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>The number of the group. IX2215 and IX2235 accept 1 to 8, and IX2107 accepts 1 to 4.</div>
+                </td>
+            </tr>
+            <tr>
+                    <td class="elbow-placeholder"></td>
+                    <td class="elbow-placeholder"></td>
+                <td colspan="2">
+                    <div class="ansibleOptionAnchor" id="parameter-"></div>
+                    <b>ports</b>
+                    <a class="ansibleOptionLink" href="#parameter-" title="Permalink to this option"></a>
+                    <div style="font-size: small">
+                        <span style="color: purple">list</span>
+                         / <span style="color: purple">elements=integer</span>
+                         / <span style="color: red">required</span>
+                    </div>
+                </td>
+                <td>
+                </td>
+                <td>
+                        <div>The switch ports in the group. At least one is required.</div>
+                        <div>The order does not matter; IX shows the ports in ascending order.</div>
+                </td>
+            </tr>
+
 
             <tr>
                 <td colspan="4">
@@ -384,8 +444,10 @@ Notes
 -----
 
 .. note::
-   - Tested against NEC IX2215 Version 10.11.17.
+   - Tested against NEC IX2215 Version 10.11.17. *vlan_groups* was tested against NEC IX2215 Version 10.11.18.
    - This module works with connection ``network_cli``.
+   - On IX, ``vlan-group N port P`` adds P to group N, and ``no vlan-group N port P`` removes only P; IX removes a group when its last port leaves it. The module sends only the ports that change.
+   - Removing a group (``no vlan-group N``) keeps the configuration of its logical interfaces, such as ``interface GigaEthernet2:1.0``. Remove them with the interface modules if they are no longer needed.
    - On devices with switch ports (for example GigaEthernet2 on IX2215), IX writes ``speed``, ``duplex`` and ``mdi-mdix`` once per port (``port N speed 100``). The module sets them for all ports and reads back a single value.
    - Settings that are not shown in the running-config are not reported, so ``deleted`` and ``overridden`` only negate settings that are explicitly configured.
    - IX never shows default values in the running-config, so a value equal to the default (``speed auto``, ``duplex auto``, ``keepalive 4 3`` and ``sflow max-header-size 128``) is treated as not set. Giving one is idempotent, and changing a setting back to its default sends the ``no`` command instead. ``rendered`` keeps the defaults as given.
@@ -442,6 +504,66 @@ Examples
     # Commands sent:
     # - device GigaEthernet2
     # - no keepalive
+
+    # Using merged with vlan_groups
+
+    # Before state:
+    # -------------
+    # device GigaEthernet2
+    #   vlan-group 1 port 1 2
+    # !
+
+    - name: Add port 3 to group 1 and put ports 4 and 5 in group 2
+      rucdev.ix.ix_device:
+        config:
+          - name: GigaEthernet2
+            vlan_groups:
+              - group: 1
+                ports: [1, 2, 3]
+              - group: 2
+                ports: [4, 5]
+        state: merged
+
+    # Commands sent:
+    # - device GigaEthernet2
+    # - vlan-group 1 port 3
+    # - vlan-group 2 port 4 5
+
+    # After state:
+    # ------------
+    # device GigaEthernet2
+    #   vlan-group 1 port 1 2 3
+    #   vlan-group 2 port 4 5
+
+    # Using replaced with vlan_groups
+
+    # Before state:
+    # -------------
+    # device GigaEthernet2
+    #   vlan-group 1 port 1 2 3
+    #   vlan-group 2 port 4 5
+
+    - name: Move port 3 to group 2 and take port 5 out of the groups
+      rucdev.ix.ix_device:
+        config:
+          - name: GigaEthernet2
+            vlan_groups:
+              - group: 1
+                ports: [1, 2]
+              - group: 2
+                ports: [3, 4]
+        state: replaced
+
+    # Commands sent (port 3 moves with the addition alone):
+    # - device GigaEthernet2
+    # - vlan-group 2 port 3
+    # - no vlan-group 2 port 5
+
+    # After state:
+    # ------------
+    # device GigaEthernet2
+    #   vlan-group 1 port 1 2
+    #   vlan-group 2 port 3 4
 
     # Using replaced
 
@@ -572,6 +694,10 @@ Examples
             duplex full
             no keepalive
           !
+          device GigaEthernet2
+            vlan-group 1 port 1 2
+            vlan-group 2 port 3
+          !
         state: parsed
 
     # Task Output:
@@ -581,6 +707,12 @@ Examples
     #     keepalive:
     #       enabled: false
     #     speed: "100"
+    #   - name: GigaEthernet2
+    #     vlan_groups:
+    #       - group: 1
+    #         ports: [1, 2]
+    #       - group: 2
+    #         ports: [3]
 
 
 
