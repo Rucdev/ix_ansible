@@ -78,6 +78,9 @@ class TerminalModule(TerminalBase):
         re.compile(rb"% Backbone area cannot be deleted"),
         re.compile(rb"% Same instance ID is already used."),
         re.compile(rb"% Invalid autonomous system number\."),
+        # "bridge-group N" on an interface that already refers to another bridge
+        # group (IX2215 10.11.17)
+        re.compile(rb"% Multiple VLAN not supported"),
     ]
 
     terminal_config_prompt = re.compile(r"^.+\(config\)#$")

@@ -46,6 +46,13 @@ RUNNING_CONFIG = dedent("""\
       ip ospf cost 10
       no shutdown
     !
+    interface GigaEthernet1.1
+      encapsulation dot1q 10 tpid 8100
+      auto-connect
+      no ip address
+      bridge-group 1
+      shutdown
+    !
     """)
 
 ALL_RESOURCES = sorted(FACT_RESOURCE_SUBSETS)
